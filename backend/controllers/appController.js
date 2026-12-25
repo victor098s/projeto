@@ -1,4 +1,4 @@
-import fs from "node:fs";
+﻿import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execute, vehicleExists, updateVehiclePhoto } from "../models/appModel.js";
@@ -19,11 +19,12 @@ export function createAppController(root) {
     if(action==="nota.get") return notaServicoController.getById(p.id_nota);
     if(action==="nota.save") return notaServicoController.save(p);
     if(action==="nota.status") return notaServicoController.changeStatus(p);
-    if(action==="nota.delete") return notaServicoController.delete(p);
     if(action==="nota.paymentStatus") return notaServicoController.changePaymentStatus(p);
+    if(action==="nota.delete") return notaServicoController.remove(p);
     if(action==="gemini.status") return geminiController.status();
     if(action==="gemini.parseText") return geminiController.parseText(p);
     if(action==="gemini.parseAudio") return geminiController.parseAudio(p);
+    if(action==="vehicle.setPhoto") return setPhotoFromBase64(p);
 
     if(action==="client.save") validateClient(p);
     if(action==="appointment.save"&&(!p.cliente_id||!p.data||!p.horario||!p.servico_solicitado)) throw Error("Preencha cliente, data, horário e serviço.");
@@ -40,6 +41,23 @@ export function createAppController(root) {
     if(fs.statSync(source).size>12*1024*1024) throw Error("A imagem deve ter até 12 MB.");
     const dest=path.join(root,"imagens","veiculos",`${id}-${crypto.randomUUID()}${ext}`);
     fs.copyFileSync(source,dest); await updateVehiclePhoto(id,dest); return withPhoto({imagem_path:dest}).photo;
+  }
+  async function setPhotoFromBase64({ id, imageBase64, mimeType = "image/jpeg", filename = "" }) {
+    if(!(await vehicleExists(id))) throw Error("Veículo não encontrado.");
+    if(!imageBase64) throw Error("Imagem não informada.");
+    const mime = String(mimeType || "image/jpeg").toLowerCase();
+    const extFromMime = mime.includes("png") ? ".png" : mime.includes("webp") ? ".webp" : ".jpg";
+    const extFromName = path.extname(String(filename || "")).toLowerCase();
+    const ext = [".jpg",".jpeg",".png",".webp"].includes(extFromName) ? extFromName : extFromMime;
+    const base64 = String(imageBase64).replace(/^data:.*;base64,/, "");
+    const buf = Buffer.from(base64, "base64");
+    if(!buf.length) throw Error("Imagem inválida.");
+    if(buf.length > 12*1024*1024) throw Error("A imagem deve ter até 12 MB.");
+    const dest=path.join(root,"imagens","veiculos",`${id}-${crypto.randomUUID()}${ext}`);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, buf);
+    await updateVehiclePhoto(id,dest);
+    return { photo: withPhoto({imagem_path:dest}).photo };
   }
   return {invoke,setPhoto};
 }

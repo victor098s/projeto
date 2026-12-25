@@ -7,8 +7,8 @@ dotenv.config({
   path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.env"),
 });
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-export const FALLBACK_GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
+export const FALLBACK_GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite"];
 
 export function getGeminiConfig() {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();

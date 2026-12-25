@@ -53,9 +53,6 @@ export function registerRoutes(ipcMain, controller, { BrowserWindow, dialog, roo
     const printWin = new BrowserWindow({
       show: false,
       parent: parent || undefined,
-      width: 1100,
-      height: 900,
-      title: "Pré-visualização de impressão — Oficina JR",
       backgroundColor: "#ffffff",
       webPreferences: {
         sandbox: true,
@@ -69,13 +66,10 @@ export function registerRoutes(ipcMain, controller, { BrowserWindow, dialog, roo
         `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 250));
-
       const printOptions = {
         silent: false,
         printBackground: true,
         pageSize: mode === "a4-double" ? "A4" : "A5",
-        landscape: mode === "a4-double",
         ...(payload.deviceName ? { deviceName: payload.deviceName } : {}),
       };
 
@@ -88,11 +82,6 @@ export function registerRoutes(ipcMain, controller, { BrowserWindow, dialog, roo
       return printed;
     } finally {
       if (!printWin.isDestroyed()) printWin.close();
-      if (parent && !parent.isDestroyed()) {
-        if (parent.isMinimized()) parent.restore();
-        if (!parent.isVisible()) parent.show();
-        parent.focus();
-      }
     }
   });
 

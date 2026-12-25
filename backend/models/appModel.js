@@ -16,7 +16,7 @@ export async function initialize() {
     paymentNotes,
   ] = await Promise.all([
     q(
-      `SELECT c.*, (SELECT v.modelo||' '||COALESCE(v.ano_modelo::text,v.ano_fabricacao::text,'') FROM veiculos v WHERE v.cliente_id=c.id ORDER BY v.principal DESC,v.id LIMIT 1) veiculo, (SELECT v.placa FROM veiculos v WHERE v.cliente_id=c.id ORDER BY v.principal DESC,v.id LIMIT 1) placa FROM clientes c WHERE c.ativo=TRUE ORDER BY c.nome`,
+      `SELECT c.*, c.data_cadastro::text AS data_cadastro, (SELECT v.modelo||' '||COALESCE(v.ano_modelo::text,v.ano_fabricacao::text,'') FROM veiculos v WHERE v.cliente_id=c.id ORDER BY v.principal DESC,v.id LIMIT 1) veiculo, (SELECT v.placa FROM veiculos v WHERE v.cliente_id=c.id ORDER BY v.principal DESC,v.id LIMIT 1) placa FROM clientes c WHERE c.ativo=TRUE ORDER BY c.nome`,
     ),
     q(
       "SELECT v.*,c.nome proprietario FROM veiculos v JOIN clientes c ON c.id=v.cliente_id WHERE c.ativo=TRUE ORDER BY v.id DESC",
@@ -25,7 +25,7 @@ export async function initialize() {
       "SELECT a.*,a.data::text data,c.nome cliente,v.modelo veiculo,v.placa FROM agendamentos a JOIN clientes c ON c.id=a.cliente_id LEFT JOIN veiculos v ON v.id=a.veiculo_id ORDER BY a.data,a.horario",
     ),
     q(
-      "SELECT t.*,c.nome cliente,v.modelo veiculo FROM tarefas t JOIN clientes c ON c.id=t.cliente_id LEFT JOIN veiculos v ON v.id=t.veiculo_id ORDER BY t.id DESC",
+      "SELECT t.*,t.data_prevista::text AS data_prevista,c.nome cliente,v.modelo veiculo FROM tarefas t JOIN clientes c ON c.id=t.cliente_id LEFT JOIN veiculos v ON v.id=t.veiculo_id ORDER BY t.id DESC",
     ),
     q("SELECT chave,valor FROM configuracoes"),
     q(`SELECT d.day::date::text AS data, COALESCE(SUM(n.valor_total), 0)::float8 AS total
@@ -36,13 +36,13 @@ export async function initialize() {
       "SELECT (SELECT count(*) FROM ordens_servico WHERE status <> 'Concluído') active_orders, (SELECT count(*) FROM agendamentos WHERE data = CURRENT_DATE AND status NOT IN ('Cancelado','Concluído')) appointments_today",
     ),
     q(
-      "SELECT (SELECT count(*) FROM clientes WHERE ativo) clients,(SELECT count(*) FROM veiculos v JOIN clientes c ON c.id=v.cliente_id WHERE c.ativo) vehicles,(SELECT count(*) FROM agendamentos WHERE data BETWEEN CURRENT_DATE AND CURRENT_DATE+7 AND status NOT IN ('Cancelado','Concluído')) appointments,(SELECT count(*) FROM tarefas WHERE status!='Concluído') open_tasks",
+      "SELECT (SELECT count(*) FROM clientes WHERE ativo) clients,(SELECT count(*) FROM veiculos v JOIN clientes c ON c.id=v.cliente_id WHERE c.ativo) vehicles,(SELECT count(*) FROM agendamentos WHERE data BETWEEN CURRENT_DATE AND CURRENT_DATE+7 AND status NOT IN ('Cancelado','Concluído')) appointments,(SELECT count(*) FROM tarefas WHERE status <> 'Concluído') open_tasks",
     ),
     q(
       "SELECT a.*,a.data::text data,c.nome cliente,v.marca||' '||v.modelo veiculo,v.placa FROM agendamentos a JOIN clientes c ON c.id=a.cliente_id LEFT JOIN veiculos v ON v.id=a.veiculo_id WHERE a.data>=CURRENT_DATE AND a.status NOT IN ('Cancelado','Concluído') ORDER BY a.data,a.horario LIMIT 6",
     ),
     q(
-      "SELECT o.*,c.nome cliente,v.marca||' '||v.modelo veiculo,(SELECT count(*) FROM tarefas t WHERE t.veiculo_id=o.veiculo_id AND t.status='Concluído') feitos,(SELECT count(*) FROM tarefas t WHERE t.veiculo_id=o.veiculo_id) total FROM ordens_servico o JOIN clientes c ON c.id=o.cliente_id LEFT JOIN veiculos v ON v.id=o.veiculo_id WHERE o.status!='Concluído' ORDER BY o.id DESC LIMIT 4",
+      "SELECT o.*,c.nome cliente,v.marca||' '||v.modelo veiculo,(SELECT count(*) FROM tarefas t WHERE t.veiculo_id=o.veiculo_id AND t.status='Concluído') feitos,(SELECT count(*) FROM tarefas t WHERE t.veiculo_id=o.veiculo_id) total FROM ordens_servico o JOIN clientes c ON c.id=o.cliente_id LEFT JOIN veiculos v ON v.id=o.veiculo_id WHERE o.status <> 'Concluído' ORDER BY o.id DESC LIMIT 4",
     ),
     q(
       "SELECT id_nota, numero_nota, cliente_nome_snapshot AS cliente, valor_total, status_pagamento, data_servico::text AS data_servico FROM notas_servico WHERE status NOT IN ('Cancelada', 'Arquivada') ORDER BY data_servico DESC, id_nota DESC LIMIT 5",
@@ -50,25 +50,50 @@ export async function initialize() {
   ]);
   const clientRows = await Promise.all(
     clients.rows.map(async (c) => {
-      const [vs, as, ts, ss] = await Promise.all([
+      const [vs, as, ts, ss, ns] = await Promise.all([
         q(
           "SELECT * FROM veiculos WHERE cliente_id=$1 ORDER BY principal DESC,id",
           [c.id],
         ),
-        q("SELECT * FROM agendamentos WHERE cliente_id=$1 ORDER BY data DESC", [
-          c.id,
-        ]),
-        q("SELECT * FROM tarefas WHERE cliente_id=$1 ORDER BY id DESC", [c.id]),
-        q("SELECT * FROM atendimentos WHERE cliente_id=$1 ORDER BY data DESC", [
-          c.id,
-        ]),
+        q(
+          "SELECT a.*, a.data::text AS data FROM agendamentos a WHERE a.cliente_id=$1 ORDER BY a.data DESC, a.horario DESC",
+          [c.id],
+        ),
+        q(
+          "SELECT t.*, t.data_prevista::text AS data_prevista FROM tarefas t WHERE t.cliente_id=$1 ORDER BY t.id DESC",
+          [c.id],
+        ),
+        q(
+          "SELECT a.*, a.data::text AS data FROM atendimentos a WHERE a.cliente_id=$1 ORDER BY a.data DESC, a.id DESC",
+          [c.id],
+        ),
+        q(
+          `SELECT n.id_nota, n.numero_nota, n.id_cliente, n.id_veiculo, n.data_servico::text AS data_servico,
+                n.valor_total, n.status, n.status_pagamento, n.descricao_servico,
+                COALESCE(n.veiculo_marca_snapshot, v.marca, '') AS veiculo_marca,
+                COALESCE(n.veiculo_modelo_snapshot, v.modelo, '') AS veiculo_modelo,
+                COALESCE(n.veiculo_placa_snapshot, v.placa, '') AS veiculo_placa
+         FROM notas_servico n
+         LEFT JOIN veiculos v ON v.id = n.id_veiculo
+         WHERE (n.id_cliente = $1 OR v.cliente_id = $1) AND n.status <> 'Arquivada'
+         ORDER BY n.data_servico DESC, n.id_nota DESC`,
+          [c.id],
+        ),
       ]);
+      const notes = ns.rows.map((row) => ({
+        ...row,
+        id_nota: Number(row.id_nota),
+        id_cliente: row.id_cliente ? Number(row.id_cliente) : null,
+        id_veiculo: row.id_veiculo ? Number(row.id_veiculo) : null,
+        valor_total: Number(row.valor_total) || 0,
+      }));
       return {
         ...c,
         veiculos: vs.rows,
         agendamentos: as.rows,
         tarefas: ts.rows,
         atendimentos: ss.rows,
+        notes,
       };
     }),
   );
@@ -294,6 +319,9 @@ export async function execute(action, p = {}) {
         "UPDATE agendamentos SET status=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2",
         [p.status, p.id],
       );
+      return initialize();
+    case "appointment.delete":
+      await q("DELETE FROM agendamentos WHERE id=$1", [Number(p.id)]);
       return initialize();
     case "task.save":
       if (p.id)

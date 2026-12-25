@@ -202,13 +202,21 @@ function App() {
           />
         ) : page === "Perfil" && selected ? (
           <ClientProfile
-            client={data.clients.find((x) => x.id === selected.id) || selected}
+            client={
+              data.clients.find(
+                (x) => String(x.id) === String(selected.id),
+              ) || selected
+            }
             setPage={setPage}
             edit={editClient}
-            newService={() => {
+            newService={(client) => {
+              const currentClient =
+                client ||
+                data.clients.find((x) => String(x.id) === String(selected.id)) ||
+                selected;
               setEditing({
-                cliente_id: selected.id,
-                veiculo_id: selected.veiculos?.[0]?.id || "",
+                cliente_id: currentClient.id,
+                veiculo_id: currentClient.veiculos?.[0]?.id || "",
                 descricao: "",
               });
               setModal("service");

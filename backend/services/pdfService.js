@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const LOGO_PATH = path.resolve(__dirname, "../assets/logo_oficinajr-certo.png");
+const LOGO_PATH = path.resolve(__dirname, "../assets/logo-oficina-jr.png");
 const LOGO_BUFFER = fs.existsSync(LOGO_PATH) ? fs.readFileSync(LOGO_PATH) : null;
 const LOGO_DATA_URL = LOGO_BUFFER
   ? `data:image/png;base64,${LOGO_BUFFER.toString("base64")}`
@@ -81,7 +81,7 @@ function collectPdfBuffer(buildFn) {
   });
 }
 
-function drawHeaderA5(doc, nota, settings = {}, margin, usableWidth, isContinuation = false, logoHeight = 25) {
+function drawHeaderA5(doc, nota, settings = {}, margin, usableWidth, isContinuation = false) {
   const startY = margin;
 
   // Logo Oficina JR + subtítulo opcional das configurações
@@ -89,7 +89,7 @@ function drawHeaderA5(doc, nota, settings = {}, margin, usableWidth, isContinuat
   const subtitleParts = [settings.cidade, settings.horario].filter(Boolean);
 
   if (LOGO_BUFFER) {
-    doc.image(LOGO_BUFFER, margin, startY, { height: logoHeight });
+    doc.image(LOGO_BUFFER, margin, startY, { height: 25 });
     doc
       .font("Helvetica")
       .fontSize(7)
@@ -99,7 +99,7 @@ function drawHeaderA5(doc, nota, settings = {}, margin, usableWidth, isContinuat
           ? subtitleParts.join("  |  ")
           : "Gestão Automotiva",
         margin,
-        startY + logoHeight + 2,
+        startY + 27,
         { width: 215 },
       );
   } else {
@@ -153,7 +153,7 @@ function drawHeaderA5(doc, nota, settings = {}, margin, usableWidth, isContinuat
       align: "right",
     });
 
-  const lineY = startY + Math.max(38, logoHeight + 13);
+  const lineY = startY + 38;
   doc
     .moveTo(margin, lineY)
     .lineTo(margin + usableWidth, lineY)
@@ -201,30 +201,15 @@ function drawKeyValueRow(doc, pairs, x, y, width) {
   return maxBottom + 4;
 }
 
-function drawA5Note(doc, nota, settings = {}, a4Left = null) {
-  const placedOnA4 = a4Left !== null;
-  if (placedOnA4) {
-    // Place each portrait A5 note in one half of a landscape A4 page.
-    doc.save().translate(a4Left, 0);
-  }
+function drawA5Note(doc, nota, settings = {}) {
   const margin = 12;
   const usableWidth = A5_WIDTH - margin * 2;
   const maxY = A5_HEIGHT - margin;
 
   const addA5Page = (isContinuation = false) => {
-    if (!placedOnA4) {
-      doc.addPage({ size: [A5_WIDTH, A5_HEIGHT], margin: 0 });
-      doc.rect(0, 0, A5_WIDTH, A5_HEIGHT).fill(COLORS.white);
-    }
-    return drawHeaderA5(
-      doc,
-      nota,
-      settings,
-      margin,
-      usableWidth,
-      isContinuation,
-      placedOnA4 ? 52.5 : 25,
-    );
+    doc.addPage({ size: [A5_WIDTH, A5_HEIGHT], margin: 0 });
+    doc.rect(0, 0, A5_WIDTH, A5_HEIGHT).fill(COLORS.white);
+    return drawHeaderA5(doc, nota, settings, margin, usableWidth, isContinuation);
   };
 
   let y = addA5Page(false);
@@ -240,11 +225,8 @@ function drawA5Note(doc, nota, settings = {}, a4Left = null) {
   y = drawSectionTitle(doc, "DADOS DO CLIENTE", margin, y, usableWidth);
   const clientPairs = [
     ["Nome", nota.cliente_nome || "—"],
-    ["Telefone", nota.cliente_telefone || "—"],
+
   ];
-  if (nota.cliente_documento) {
-    clientPairs.push(["CPF / Documento", nota.cliente_documento]);
-  }
   y = drawKeyValueRow(doc, clientPairs, margin, y, usableWidth);
   y += 2;
 
@@ -471,11 +453,10 @@ function drawA5Note(doc, nota, settings = {}, a4Left = null) {
       width: sigW,
       align: "center",
     });
-  if (placedOnA4) doc.restore();
 }
 
 function drawHalfA4Note(doc, nota, settings = {}, topOffset = 0) {
-  const halfHeight = A4_HEIGHT / 2; // legacy landscape note dimensions
+  const halfHeight = A4_HEIGHT / 2; // 420.94 pt (148.5 mm)
   const padX = 22;
   const padTop = 16;
   const usableWidth = A4_WIDTH - padX * 2;
@@ -570,21 +551,14 @@ function drawHalfA4Note(doc, nota, settings = {}, topOffset = 0) {
     .font("Helvetica")
     .fontSize(7.4)
     .fillColor(COLORS.text)
-    .text(`Tel: ${nota.cliente_telefone || "—"}`, padX + 6, y + 28, {
+    .text(`${nota.cliente_nome || "Cliente"}`, padX + 6, y + 28, {
       width: colW - 12,
     });
   doc
     .font("Helvetica")
     .fontSize(7.4)
     .fillColor(COLORS.muted)
-    .text(
-      nota.cliente_documento
-        ? `CPF/Doc: ${nota.cliente_documento}`
-        : `Data do serviço: ${formatDateBR(nota.data_servico)}`,
-      padX + 6,
-      y + 40,
-      { width: colW - 12 },
-    );
+    .text(`Data do servi?o: ${formatDateBR(nota.data_servico)}`, padX + 6, y + 40, { width: colW - 12 });
 
   const rightColX = padX + colW + colGap;
   doc
@@ -841,8 +815,7 @@ function renderPrintSectionHtml(nota, settings = {}, isHalfA4 = false) {
           <div class="box-title">DADOS DO CLIENTE</div>
           <div class="kv-grid">
             <div><label>Nome</label><span>${escapeHtml(nota.cliente_nome || "—")}</span></div>
-            <div><label>Telefone</label><span>${escapeHtml(nota.cliente_telefone || "—")}</span></div>
-            ${nota.cliente_documento ? `<div><label>CPF / Doc</label><span>${escapeHtml(nota.cliente_documento)}</span></div>` : ""}
+            <div><label>Data</label><span></span></div>
           </div>
         </section>
 
@@ -914,25 +887,37 @@ export const pdfService = {
 
   async generateA4DoubleBuffer(nota1, nota2 = nota1, settings = {}) {
     return collectPdfBuffer((doc) => {
-      doc.addPage({ size: [A4_HEIGHT, A4_WIDTH], margin: 0 });
-      doc.rect(0, 0, A4_HEIGHT, A4_WIDTH).fill(COLORS.white);
-      drawA5Note(doc, nota1, settings, 0);
+      doc.addPage({ size: [A4_WIDTH, A4_HEIGHT], margin: 0 });
+      doc.rect(0, 0, A4_WIDTH, A4_HEIGHT).fill(COLORS.white);
 
-      const cutX = A5_WIDTH;
+      drawHalfA4Note(doc, nota1, settings, 0);
+
+      // Dashed cut line dividing A4 sheet in half (148.5mm)
+      const cutY = A4_HEIGHT / 2;
       doc
         .save()
-        .moveTo(cutX, 16)
-        .lineTo(cutX, A4_WIDTH - 16)
+        .moveTo(16, cutY)
+        .lineTo(A4_WIDTH - 16, cutY)
         .lineWidth(0.75)
         .dash(5, { space: 4 })
         .strokeColor("#94A3B8")
         .stroke()
         .undash()
         .restore();
-      doc.rect(cutX - 30, A4_WIDTH / 2 - 6, 60, 12).fill(COLORS.white);
-      doc.font("Helvetica").fontSize(6.2).fillColor(COLORS.muted)
-        .text("RECORTAR AQUI", cutX - 30, A4_WIDTH / 2 - 3, { width: 60, align: "center" });
-      drawA5Note(doc, nota2 || nota1, settings, A5_WIDTH);
+
+      doc
+        .rect(A4_WIDTH / 2 - 44, cutY - 6, 88, 12)
+        .fill(COLORS.white);
+      doc
+        .font("Helvetica")
+        .fontSize(6.2)
+        .fillColor(COLORS.muted)
+        .text("RECORTAR AQUI", A4_WIDTH / 2 - 44, cutY - 3, {
+          width: 88,
+          align: "center",
+        });
+
+      drawHalfA4Note(doc, nota2 || nota1, settings, cutY);
     });
   },
 
@@ -948,8 +933,8 @@ export const pdfService = {
 <title>${escapeHtml(first?.numero_nota || "Relatório de Serviço")} — Oficina JR</title>
 <style>
   @page {
-    size: ${isA4Double ? "A4 landscape" : "A5 portrait"};
-    margin: ${isA4Double ? "0mm" : "10mm"};
+    size: ${isA4Double ? "A4 portrait" : "A5 portrait"};
+    margin: 0mm;
   }
   * { box-sizing: border-box; }
   body {
@@ -962,32 +947,28 @@ export const pdfService = {
     print-color-adjust: exact;
   }
   .a4-container {
-    width: 297mm;
-    height: 210mm;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr);
+    width: 210mm;
+    height: 297mm;
+    display: flex;
+    flex-direction: column;
   }
   .half-slot {
-    min-width: 0;
-    height: 210mm;
-    padding: 0;
+    height: 148.5mm;
+    padding: 5.5mm 8mm;
     overflow: hidden;
-    display: flex;
   }
   .cut-line {
-    border-left: 1px dashed #94a3b8;
+    border-top: 1px dashed #94a3b8;
     position: relative;
-    width: 0;
-    min-width: 0;
-    height: 210mm;
+    height: 0;
   }
   .cut-line span {
     position: absolute;
     left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%) rotate(-90deg);
+    top: -6px;
+    transform: translateX(-50%);
     background: #fff;
-    padding: 2px 6px;
+    padding: 0 6px;
     font-size: 7pt;
     color: #64748b;
   }
@@ -996,27 +977,10 @@ export const pdfService = {
     flex-direction: column;
     gap: ${isA4Double ? "5px" : "8px"};
   }
-  .a5-sheet:not(.half-a4) .note-header { padding-bottom: 10px; }
-  .a5-sheet:not(.half-a4) .brand-logo { height: 38px; }
-  .a5-sheet:not(.half-a4) .doc-title { font-size: 11pt; }
-  .a5-sheet:not(.half-a4) .meta-box { font-size: 9pt; }
-  .a5-sheet:not(.half-a4) .box { padding: 9px 11px; }
-  .a5-sheet:not(.half-a4) .box-title { font-size: 8pt; padding: 3px 7px; }
-  .a5-sheet:not(.half-a4) .kv-grid span { font-size: 9.5pt; }
-  .a5-sheet:not(.half-a4) .srv-block p { font-size: 9.5pt; }
-  .a5-sheet:not(.half-a4) .fin-card { padding: 7px 9px; }
-  .a5-sheet:not(.half-a4) .fin-card strong { font-size: 10pt; }
-  .a5-sheet:not(.half-a4) .fin-card.total strong { font-size: 12pt; }
   .a5-sheet {
-    width: 128mm;
-    height: 190mm;
-    padding: 0;
-  }
-  .half-a4 {
-    width: 100%;
-    height: 100%;
-    padding: 6mm;
-    overflow: hidden;
+    width: 148mm;
+    height: 210mm;
+    padding: 8mm;
   }
   .note-header {
     display: flex;
@@ -1027,7 +991,7 @@ export const pdfService = {
   }
   .brand-box { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .brand-logo {
-    height: ${isA4Double ? "70px" : "38px"};
+    height: ${isA4Double ? "23px" : "28px"};
     width: auto;
     display: block;
     object-fit: contain;
@@ -1102,17 +1066,6 @@ export const pdfService = {
     text-align: center;
     color: #475569;
     font-size: 6.8pt;
-  }
-  @media print {
-    html, body { background: #fff !important; color: #0f172a !important; }
-    * { color-scheme: light !important; }
-    .half-a4 .brand-logo {
-      width: 70px !important;
-      height: 70px !important;
-      max-width: none !important;
-      max-height: none !important;
-      object-fit: contain !important;
-    }
   }
 </style>
 </head>

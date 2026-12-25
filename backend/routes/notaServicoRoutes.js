@@ -10,7 +10,7 @@ router.get("/:id/pdf", requirePermission("notas:read"), notaServicoController.ht
 router.post("/", requirePermission("notas:write"), notaServicoController.httpCreate);
 router.put("/:id", requirePermission("notas:write"), notaServicoController.httpUpdate);
 router.patch("/:id/status", requirePermission("notas:write"), notaServicoController.httpChangeStatus);
-router.delete("/:id", requirePermission("notas:write"), notaServicoController.httpDelete);
 router.patch("/:id/pagamento", requirePermission("notas:write"), notaServicoController.httpChangePaymentStatus);
+router.delete("/:id", requirePermission("notas:write"), notaServicoController.httpRemove);
 
 export default router;

@@ -30,14 +30,14 @@ export const notaServicoController = {
     return notaServicoModel.changeStatus(id_nota, status, motivo);
   },
 
-  async delete({ id_nota }) {
-    if (!id_nota) throw new Error("Informe o identificador da nota.");
-    return notaServicoModel.delete(id_nota);
-  },
-
   async changePaymentStatus({ id_nota, status_pagamento }) {
     if (!id_nota) throw new Error("Informe o identificador da nota.");
     return notaServicoModel.changePaymentStatus(id_nota, status_pagamento);
+  },
+
+  async remove({ id_nota }) {
+    if (!id_nota) throw new Error("Informe o identificador da nota.");
+    return notaServicoModel.delete(id_nota);
   },
 
   async generatePdfBuffer({ mode = "a5", ids = [] }) {
@@ -158,11 +158,9 @@ export const notaServicoController = {
     }
   },
 
-  async httpDelete(req, res, next) {
+  async httpRemove(req, res, next) {
     try {
-      const result = await notaServicoController.delete({
-        id_nota: Number(req.params.id),
-      });
+      const result = await notaServicoController.remove({ id_nota: Number(req.params.id) });
       res.json({ ok: true, data: result });
     } catch (err) {
       next(err);

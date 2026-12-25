@@ -37,8 +37,6 @@ function formatNotaRow(row) {
         ? row.data_emissao.toISOString()
         : row.data_emissao,
     cliente_nome: row.cliente_nome_snapshot,
-    cliente_telefone: row.cliente_telefone_snapshot,
-    cliente_documento: row.cliente_documento_snapshot,
     veiculo_marca: row.veiculo_marca_snapshot,
     veiculo_modelo: row.veiculo_modelo_snapshot,
     veiculo_placa: row.veiculo_placa_snapshot,
@@ -177,8 +175,6 @@ export const notaServicoModel = {
         }
         const c = cRes.rows[0];
         snapshot.cliente_nome_snapshot = snapshot.cliente_nome_snapshot || c.nome;
-        snapshot.cliente_telefone_snapshot =
-          snapshot.cliente_telefone_snapshot || c.whatsapp || null;
       }
 
       if (data.id_veiculo) {
@@ -213,7 +209,7 @@ export const notaServicoModel = {
       const insertRes = await cx.query(
         `INSERT INTO notas_servico (
           numero_nota, id_cliente, id_veiculo,
-          cliente_nome_snapshot, cliente_telefone_snapshot, cliente_documento_snapshot,
+          cliente_nome_snapshot,
           veiculo_marca_snapshot, veiculo_modelo_snapshot, veiculo_placa_snapshot,
           veiculo_cor_snapshot, veiculo_ano_fabricacao_snapshot, veiculo_ano_modelo_snapshot,
           veiculo_quilometragem_snapshot,
@@ -222,21 +218,19 @@ export const notaServicoModel = {
           observacoes, responsavel, status, status_pagamento
         ) VALUES (
           $1, $2, $3,
-          $4, $5, $6,
-          $7, $8, $9,
-          $10, $11, $12,
-          $13,
-          $14::date, $15, $16,
-          $17, $18, $19,
-          $20, $21, $22, $23
+          $4,
+          $5, $6, $7,
+          $8, $9, $10,
+          $11,
+          $12::date, $13, $14,
+          $15, $16, $17,
+          $18, $19, $20, $21
         ) RETURNING *`,
         [
           numeroNota,
           snapshot.id_cliente,
           snapshot.id_veiculo,
           snapshot.cliente_nome_snapshot,
-          snapshot.cliente_telefone_snapshot,
-          snapshot.cliente_documento_snapshot,
           snapshot.veiculo_marca_snapshot,
           snapshot.veiculo_modelo_snapshot,
           snapshot.veiculo_placa_snapshot,
@@ -326,34 +320,30 @@ export const notaServicoModel = {
           id_cliente = $1,
           id_veiculo = $2,
           cliente_nome_snapshot = $3,
-          cliente_telefone_snapshot = $4,
-          cliente_documento_snapshot = $5,
-          veiculo_marca_snapshot = $6,
-          veiculo_modelo_snapshot = $7,
-          veiculo_placa_snapshot = $8,
-          veiculo_cor_snapshot = $9,
-          veiculo_ano_fabricacao_snapshot = $10,
-          veiculo_ano_modelo_snapshot = $11,
-          veiculo_quilometragem_snapshot = $12,
-          data_servico = $13::date,
-          descricao_servico = $14,
-          pecas_utilizadas = $15,
-          valor_pecas = $16,
-          valor_mao_obra = $17,
-          valor_total = $18,
-          observacoes = $19,
-          responsavel = $20,
-          status = $21,
-          status_pagamento = $22,
+          veiculo_marca_snapshot = $4,
+          veiculo_modelo_snapshot = $5,
+          veiculo_placa_snapshot = $6,
+          veiculo_cor_snapshot = $7,
+          veiculo_ano_fabricacao_snapshot = $8,
+          veiculo_ano_modelo_snapshot = $9,
+          veiculo_quilometragem_snapshot = $10,
+          data_servico = $11::date,
+          descricao_servico = $12,
+          pecas_utilizadas = $13,
+          valor_pecas = $14,
+          valor_mao_obra = $15,
+          valor_total = $16,
+          observacoes = $17,
+          responsavel = $18,
+          status = $19,
+          status_pagamento = $20,
           updated_at = CURRENT_TIMESTAMP
-        WHERE id_nota = $23
+        WHERE id_nota = $21
         RETURNING *`,
         [
           data.id_cliente,
           data.id_veiculo,
           data.cliente_nome_snapshot,
-          data.cliente_telefone_snapshot,
-          data.cliente_documento_snapshot,
           data.veiculo_marca_snapshot,
           data.veiculo_modelo_snapshot,
           data.veiculo_placa_snapshot,
@@ -436,36 +426,41 @@ export const notaServicoModel = {
     }
   },
 
-  async delete(idNota) {
-    const numericId = Number(idNota);
-    if (!Number.isInteger(numericId) || numericId <= 0) {
-      throw new Error("Informe um identificador de nota válido.");
+  async changePaymentStatus(idNota, status) {
+    if (!["Pago", "A pagar"].includes(status)) {
+      throw new Error("Status de pagamento inválido.");
     }
-
     const cx = await pool.connect();
     try {
       await cx.query("BEGIN");
       const existingRes = await cx.query(
-        `SELECT id_nota, numero_nota, status
-         FROM notas_servico
-         WHERE id_nota = $1
-         FOR UPDATE`,
-        [numericId],
+        `SELECT id_nota, numero_nota, status, status_pagamento FROM notas_servico WHERE id_nota = $1 FOR UPDATE`,
+        [Number(idNota)],
       );
       if (!existingRes.rowCount) {
         throw new Error("Nota de serviço não encontrada.");
       }
-
-      const existing = existingRes.rows[0];
-      await cx.query("DELETE FROM notas_servico WHERE id_nota = $1", [numericId]);
+      const prev = existingRes.rows[0];
+      if (prev.status === "Cancelada" || prev.status === "Arquivada") {
+        throw new Error("Não é possível alterar o pagamento de uma nota cancelada ou arquivada.");
+      }
+      const updRes = await cx.query(
+        `UPDATE notas_servico
+         SET status_pagamento = $1, updated_at = CURRENT_TIMESTAMP
+         WHERE id_nota = $2
+         RETURNING *`,
+        [status, Number(idNota)],
+      );
       await cx.query(
         `INSERT INTO historico_alteracoes (entidade, entidade_id, acao, descricao)
-         VALUES ('notas_servico', $1, 'exclusao', $2)`,
-        [numericId, `Nota ${existing.numero_nota} excluída (status anterior: ${existing.status}).`],
+         VALUES ('notas_servico', $1, 'pagamento', $2)`,
+        [
+          Number(idNota),
+          `Nota ${prev.numero_nota}: pagamento alterado de ${prev.status_pagamento || "A pagar"} para ${status}.`,
+        ],
       );
-
       await cx.query("COMMIT");
-      return { id_nota: numericId, numero_nota: existing.numero_nota };
+      return formatNotaRow(updRes.rows[0]);
     } catch (error) {
       await cx.query("ROLLBACK");
       throw error;
@@ -474,19 +469,34 @@ export const notaServicoModel = {
     }
   },
 
-  async changePaymentStatus(idNota, status) {
-    if (!["Pago", "A pagar"].includes(status)) {
-      throw new Error("Status de pagamento invÃ¡lido.");
+  async delete(idNota) {
+    const cx = await pool.connect();
+    try {
+      await cx.query("BEGIN");
+      const existingRes = await cx.query(
+        `SELECT id_nota, numero_nota FROM notas_servico WHERE id_nota = $1 FOR UPDATE`,
+        [Number(idNota)],
+      );
+      if (!existingRes.rowCount) {
+        const err = new Error("Nota de serviço não encontrada.");
+        err.statusCode = 404;
+        throw err;
+      }
+      const prev = existingRes.rows[0];
+      await cx.query(`DELETE FROM notas_servico WHERE id_nota = $1`, [Number(idNota)]);
+      await cx.query(
+        `INSERT INTO historico_alteracoes (entidade, entidade_id, acao, descricao)
+         VALUES ('notas_servico', $1, 'exclusao', $2)`,
+        [Number(idNota), `Nota ${prev.numero_nota} excluída permanentemente.`],
+      );
+      await cx.query("COMMIT");
+      return { deleted: true, id_nota: Number(idNota) };
+    } catch (error) {
+      await cx.query("ROLLBACK");
+      throw error;
+    } finally {
+      cx.release();
     }
-    const res = await q(
-      `UPDATE notas_servico
-       SET status_pagamento = $1, updated_at = CURRENT_TIMESTAMP
-       WHERE id_nota = $2 AND status NOT IN ('Cancelada', 'Arquivada')
-       RETURNING *`,
-      [status, Number(idNota)],
-    );
-    if (!res.rowCount) throw new Error("Nota de serviÃ§o nÃ£o encontrada ou indisponÃ­vel.");
-    return formatNotaRow(res.rows[0]);
   },
 
   async logPdfGeneration(idNota, formato) {
@@ -525,18 +535,16 @@ export const notaServicoModel = {
     }
 
     const nameTarget = normalizeSearch(extracted.cliente_nome || "");
-    const phoneTarget = normalizeDigits(extracted.cliente_telefone || "");
     const plateTarget = normalizePlateKey(extracted.veiculo_placa || "");
     const modelTarget = normalizeSearch(extracted.veiculo_modelo || "");
     const brandTarget = normalizeSearch(extracted.veiculo_marca || "");
 
-    // Score clients based on name, phone, and vehicle plate/model ownership
+    // Score clients based on name and vehicle plate/model ownership
     const clientCandidates = [];
     for (const c of clients) {
       const cid = Number(c.id);
       const clientVehicles = vehiclesByClient.get(cid) || [];
       const cName = normalizeSearch(c.nome);
-      const cPhone = normalizeDigits(c.whatsapp || "");
 
       let score = 0;
       const reasons = [];
@@ -559,13 +567,6 @@ export const notaServicoModel = {
             score += 25 + partialHits.length * 10;
             reasons.push("Nome semelhante");
           }
-        }
-      }
-
-      if (phoneTarget && phoneTarget.length >= 8 && cPhone) {
-        if (cPhone.endsWith(phoneTarget.slice(-8)) || phoneTarget.endsWith(cPhone.slice(-8))) {
-          score += 95;
-          reasons.push("Telefone correspondente");
         }
       }
 

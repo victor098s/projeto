@@ -11,9 +11,10 @@ export function createHttpApp(controller = createAppController(path.resolve("bac
   const app = express();
   const mobileActions = new Set([
     "init", "dashboard.services", "client.save", "client.delete", "appointment.save",
-    "appointment.status", "task.save", "task.status", "task.delete", "service.add",
+    "appointment.status", "appointment.delete", "task.save", "task.status", "task.delete", "service.add",
     "settings.save", "nota.list", "nota.get", "nota.save", "nota.status", "nota.delete",
     "nota.paymentStatus", "gemini.status", "gemini.parseText", "gemini.parseAudio",
+    "vehicle.setPhoto",
   ]);
 
   app.use((req, res, next) => {

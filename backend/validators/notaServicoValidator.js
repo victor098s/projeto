@@ -129,8 +129,6 @@ export function validateNotaServicoPayload(payload = {}) {
     id_cliente: idCliente,
     id_veiculo: idVeiculo,
     cliente_nome_snapshot: clienteNome,
-    cliente_telefone_snapshot: String(payload.cliente_telefone || "").trim() || null,
-    cliente_documento_snapshot: String(payload.cliente_documento || "").trim() || null,
     veiculo_marca_snapshot: String(payload.veiculo_marca || "").trim() || null,
     veiculo_modelo_snapshot: String(payload.veiculo_modelo || "").trim() || null,
     veiculo_placa_snapshot: normalizePlate(payload.veiculo_placa) || null,

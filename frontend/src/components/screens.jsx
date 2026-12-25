@@ -30,14 +30,74 @@ const today = () => {
     String(d.getDate()).padStart(2, "0"),
   ].join("-");
 };
+const dateKey = (value) => {
+  if (!value) return "";
+  if (value instanceof Date) {
+    return [
+      value.getFullYear(),
+      String(value.getMonth() + 1).padStart(2, "0"),
+      String(value.getDate()).padStart(2, "0"),
+    ].join("-");
+  }
+  return String(value).slice(0, 10);
+};
 const brDate = (s) => {
   if (!s) return "—";
-  const value =
-    s instanceof Date ? s : new Date(`${String(s).slice(0, 10)}T12:00:00`);
+  const key = dateKey(s);
+  if (!key) return "—";
+  const value = new Date(`${key}T12:00:00`);
   return Number.isNaN(value.getTime())
     ? "Data inválida"
     : value.toLocaleDateString("pt-BR");
 };
+const CLOSED_APPOINTMENT_STATUSES = [
+  "Cancelado",
+  "Concluído",
+  "Não compareceu",
+];
+const nextAppointment = (client) =>
+  (client?.agendamentos || [])
+    .filter(
+      (a) =>
+        dateKey(a.data) >= today() &&
+        !CLOSED_APPOINTMENT_STATUSES.includes(a.status),
+    )
+    .slice()
+    .sort(
+      (a, b) =>
+        dateKey(a.data).localeCompare(dateKey(b.data)) ||
+        String(a.horario || "").localeCompare(String(b.horario || "")),
+    )[0] || null;
+const serviceRecords = (client) => {
+  const atendimentos = (client?.atendimentos || []).map((a) => ({
+    key: `at-${a.id}`,
+    kind: "Atendimento",
+    origem: "Atendimento",
+    data: dateKey(a.data),
+    descricao: a.descricao || "Atendimento",
+    observacoes: a.observacoes || "",
+  }));
+  const notes = (client?.notes || [])
+    .filter((n) => !["Cancelada", "Arquivada"].includes(n.status))
+    .map((n) => ({
+      key: `nt-${n.id_nota}`,
+      kind: "Nota de serviço",
+      origem: "Nota de serviço",
+      data: dateKey(n.data_servico),
+      descricao: n.descricao_servico || "Nota de serviço",
+      observacoes: [n.numero_nota, n.status]
+        .filter(Boolean)
+        .join(" · "),
+      valor_total: Number(n.valor_total) || 0,
+    }));
+  return [...atendimentos, ...notes]
+    .filter((r) => r.data)
+    .sort((a, b) => b.data.localeCompare(a.data));
+};
+const normalizePlate = (plate) =>
+  String(plate || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 const CLIENT_AVATAR_COLORS = [
   { background: "#2563eb", borderColor: "#60a5fa", color: "#ffffff" },
   { background: "#059669", borderColor: "#34d399", color: "#ffffff" },
@@ -115,7 +175,12 @@ function Clients({ rows, query, setQuery, create, edit, open, remove }) {
           label="Agendamentos próximos"
           n={rows.reduce(
             (a, x) =>
-              a + x.agendamentos.filter((z) => z.data >= today()).length,
+              a +
+              x.agendamentos.filter(
+                (z) =>
+                  dateKey(z.data) >= today() &&
+                  !CLOSED_APPOINTMENT_STATUSES.includes(z.status),
+              ).length,
             0,
           )}
           sub="Para os próximos dias"
@@ -184,10 +249,15 @@ function Clients({ rows, query, setQuery, create, edit, open, remove }) {
                 <td>
                   <span className="tag blue">{c.placa || "—"}</span>
                 </td>
-                <td>{brDate(c.atendimentos[0]?.data?.slice(0, 10))}</td>
-                <td>
-                  {brDate(c.agendamentos.find((x) => x.data >= today())?.data)}
+                <td title={[
+                  serviceRecords(c)[0]?.origem,
+                  serviceRecords(c)[0]?.observacoes,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}>
+                  {brDate(serviceRecords(c)[0]?.data)}
                 </td>
+                <td>{brDate(nextAppointment(c)?.data)}</td>
                 <td>
                   <div className="actions">
                     <button title="Visualizar" onClick={() => open(c)}>
@@ -221,17 +291,29 @@ function Dashboard({ data, goto, open }) {
     const date = new Date();
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
   });
-  const [services, setServices] = useState({ current_total: 0, previous_total: 0, weeks: [] });
+  const [services, setServices] = useState({
+    current_total: 0,
+    previous_total: 0,
+    weeks: [],
+  });
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
     let active = true;
-    window.oficina.invoke("dashboard.services", { month: servicesMonth })
-      .then((result) => { if (active) setServices(result); })
-      .catch(() => { if (active) setServices({ current_total: 0, previous_total: 0, weeks: [] }); });
-    return () => { active = false; };
+    window.oficina
+      .invoke("dashboard.services", { month: servicesMonth })
+      .then((result) => {
+        if (active) setServices(result);
+      })
+      .catch(() => {
+        if (active)
+          setServices({ current_total: 0, previous_total: 0, weeks: [] });
+      });
+    return () => {
+      active = false;
+    };
   }, [servicesMonth, data]);
   const greeting =
     now.getHours() < 12
@@ -240,8 +322,19 @@ function Dashboard({ data, goto, open }) {
         ? "Boa tarde"
         : "Boa noite";
   const revenuePoints = buildRevenuePoints(d.revenue || [], revenueRange, now);
-  const completedChange = services.previous_total ? Math.round(((services.current_total - services.previous_total) / services.previous_total) * 100) : services.current_total ? 100 : 0;
-  const servicesMax = Math.max(1, ...(services.weeks || []).map((week) => Number(week.total) || 0));
+  const completedChange = services.previous_total
+    ? Math.round(
+        ((services.current_total - services.previous_total) /
+          services.previous_total) *
+          100,
+      )
+    : services.current_total
+      ? 100
+      : 0;
+  const servicesMax = Math.max(
+    1,
+    ...(services.weeks || []).map((week) => Number(week.total) || 0),
+  );
   return (
     <>
       <Header
@@ -280,15 +373,11 @@ function Dashboard({ data, goto, open }) {
         <div className="greeting-pattern" aria-hidden="true" />
         <div className="greeting-copy">
           <h2>{greeting}, Juninho 👋</h2>
-          <p>
-            Você tem {d.activeOrders || 0} OS ativas e{" "}
-            {d.appointmentsToday || 0} agendamentos hoje.
-          </p>
+          <p>Você tem {d.appointmentsToday || 0} agendamentos hoje.</p>
         </div>
         <button type="button" onClick={() => goto("Agendamentos")}>
           Ver agenda do dia <span aria-hidden="true">→</span>
         </button>
-        <small className="greeting-code">JR-001</small>
       </section>
       <RevenueChart
         points={revenuePoints}
@@ -329,11 +418,55 @@ function Dashboard({ data, goto, open }) {
         <section className="panel services-dashboard-panel">
           <div className="panel-head">
             <h2>Servi&#231;os realizados</h2>
-            <label className="services-month-picker"><CalendarDays size={14} /><input type="month" value={servicesMonth} onChange={(e) => setServicesMonth(e.target.value)} /></label>
+            <label className="services-month-picker">
+              <CalendarDays size={14} />
+              <input
+                type="month"
+                value={servicesMonth}
+                onChange={(e) => setServicesMonth(e.target.value)}
+              />
+            </label>
           </div>
-          <div className="services-summary"><strong>{services.current_total || 0}</strong><span>Notas emitidas neste m&#234;s</span><small className={completedChange >= 0 ? "services-positive" : "services-negative"}>{services.previous_total ? `${completedChange > 0 ? "+" : ""}${completedChange}%` : "Novo"} em rela&#231;&#227;o ao m&#234;s anterior</small></div>
-          <div className="services-weekly"><h3>Quantidade por semana</h3><div className="services-bars">{(services.weeks || []).map((week) => <div className="services-week" key={week.week}><span>{week.total}</span><div className="services-bar-track"><i style={{ height: (Math.max(4, (Number(week.total) / servicesMax) * 100)) + '%' }} /></div><small>{week.week}&#170; sem.</small></div>)}</div></div>
-          <div className="services-previous"><span>M&#234;s anterior</span><b>{services.previous_total || 0} notas</b></div>
+          <div className="services-summary">
+            <strong>{services.current_total || 0}</strong>
+            <span>Notas emitidas neste m&#234;s</span>
+            <small
+              className={
+                completedChange >= 0 ? "services-positive" : "services-negative"
+              }
+            >
+              {services.previous_total
+                ? `${completedChange > 0 ? "+" : ""}${completedChange}%`
+                : "Novo"}{" "}
+              em rela&#231;&#227;o ao m&#234;s anterior
+            </small>
+          </div>
+          <div className="services-weekly">
+            <h3>Quantidade por semana</h3>
+            <div className="services-bars">
+              {(services.weeks || []).map((week) => (
+                <div className="services-week" key={week.week}>
+                  <span>{week.total}</span>
+                  <div className="services-bar-track">
+                    <i
+                      style={{
+                        height:
+                          Math.max(
+                            4,
+                            (Number(week.total) / servicesMax) * 100,
+                          ) + "%",
+                      }}
+                    />
+                  </div>
+                  <small>{week.week}&#170; sem.</small>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="services-previous">
+            <span>M&#234;s anterior</span>
+            <b>{services.previous_total || 0} notas</b>
+          </div>
         </section>
       </div>
       <section className="panel payment-dashboard-panel">
@@ -455,7 +588,9 @@ function RevenueChart({ points, range, setRange }) {
           notation: "compact",
           maximumFractionDigits: 0,
         }).format(value);
-  const tooltipX = hovered ? Math.max(left, Math.min(width - 112, hoveredX - 52)) : 0;
+  const tooltipX = hovered
+    ? Math.max(left, Math.min(width - 112, hoveredX - 52))
+    : 0;
   const tooltipY = hovered ? Math.max(1, hoveredY - 40) : 0;
   return (
     <section className="panel revenue-panel">
@@ -538,7 +673,14 @@ function RevenueChart({ points, range, setRange }) {
             );
           })}
           {hovered && (
-            <g className="revenue-tooltip" style={{ transformBox: "fill-box", transformOrigin: "center", animation: "revenue-tooltip-in 140ms ease-out both" }}>
+            <g
+              className="revenue-tooltip"
+              style={{
+                transformBox: "fill-box",
+                transformOrigin: "center",
+                animation: "revenue-tooltip-in 140ms ease-out both",
+              }}
+            >
               <rect x={tooltipX} y={tooltipY} width="104" height="33" rx="7" />
               <text x={tooltipX + 52} y={tooltipY + 13} textAnchor="middle">
                 {money(hovered.total)}
@@ -655,11 +797,45 @@ function VehicleDetail({
   const vehicleAtendimentos = (owner?.atendimentos || []).filter(
     (a) => String(a.veiculo_id) === String(v.id),
   );
+  const vehicleNotes = (owner?.notes || []).filter((n) => {
+    if (["Cancelada", "Arquivada"].includes(n.status)) return false;
+    if (n.id_veiculo != null && String(n.id_veiculo) !== "")
+      return String(n.id_veiculo) === String(v.id);
+    const notePlate = normalizePlate(n.veiculo_placa);
+    return Boolean(notePlate) && notePlate === normalizePlate(v.placa);
+  });
   const vehicleTarefas = (owner?.tarefas || []).filter(
     (t) => String(t.veiculo_id) === String(v.id),
   );
-  const latestAtendimento =
-    vehicleAtendimentos[0] || owner?.atendimentos?.[0] || null;
+  const vehicleHistory = [
+    ...vehicleNotes.map((n) => ({
+      key: `nt-${n.id_nota}`,
+      kind: "Nota de serviço",
+      data: dateKey(n.data_servico),
+      titulo: n.descricao_servico || "Nota de serviço",
+      detalhe: [
+        n.numero_nota,
+        n.status,
+        Number(n.valor_total)
+          ? `R$ ${Number(n.valor_total).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      tag: n.status === "Cancelada" ? "red" : "green",
+    })),
+    ...vehicleAtendimentos.map((a) => ({
+      key: `at-${a.id}`,
+      kind: "Atendimento",
+      data: dateKey(a.data),
+      titulo: a.descricao || "Atendimento",
+      detalhe: a.observacoes || "",
+      tag: "green",
+    })),
+  ]
+    .filter((r) => r.data)
+    .sort((a, b) => b.data.localeCompare(a.data));
+  const latestAtendimento = vehicleHistory[0] || null;
   const pendingTasks = vehicleTarefas.filter((t) => t.status !== "Concluído");
   const activeTask = pendingTasks[0] || vehicleTarefas[0] || null;
 
@@ -737,12 +913,12 @@ function VehicleDetail({
             <small>Último atendimento</small>
             <b>
               {latestAtendimento
-                ? latestAtendimento.descricao
+                ? latestAtendimento.titulo
                 : "Nenhum atendimento registrado"}
             </b>
             <span>
               {latestAtendimento
-                ? `${brDate(String(latestAtendimento.data).slice(0, 10))}${latestAtendimento.observacoes ? ` · ${latestAtendimento.observacoes}` : ""}`
+                ? `${brDate(latestAtendimento.data)}${latestAtendimento.detalhe ? ` · ${latestAtendimento.detalhe}` : ""}`
                 : "Os novos atendimentos serão exibidos aqui e no perfil do cliente."}
             </span>
             <button className="text-link" onClick={openOwner}>
@@ -763,18 +939,20 @@ function VehicleDetail({
             </span>
           </div>
         </div>
-        {(vehicleAtendimentos.length > 0 || vehicleTarefas.length > 0) && (
+        {(vehicleHistory.length > 0 || vehicleTarefas.length > 0) && (
           <div className="vehicle-history-list">
-            {vehicleAtendimentos.slice(0, 4).map((a) => (
-              <div className="task-line" key={`at-${a.id}`}>
+            {vehicleHistory.slice(0, 6).map((h) => (
+              <div className="task-line" key={h.key}>
                 <div>
-                  <b>Atendimento: {a.descricao}</b>
+                  <b>
+                    {h.kind}: {h.titulo}
+                  </b>
                   <small>
-                    {brDate(String(a.data).slice(0, 10))}
-                    {a.observacoes ? ` · ${a.observacoes}` : ""}
+                    {brDate(h.data)}
+                    {h.detalhe ? ` · ${h.detalhe}` : ""}
                   </small>
                 </div>
-                <span className="tag green">Atendimento</span>
+                <span className={`tag ${h.tag}`}>{h.kind}</span>
               </div>
             ))}
             {vehicleTarefas.slice(0, 4).map((t) => (
@@ -806,6 +984,8 @@ function ClientProfile({
 }) {
   const [tab, setTab] = useState("Visão geral");
   const v = c.veiculos?.[0];
+  const latestService = serviceRecords(c)[0] || null;
+  const next = nextAppointment(c);
   return (
     <>
       <div className="client-profile-head">
@@ -827,7 +1007,7 @@ function ClientProfile({
         <button className="secondary" onClick={() => edit(c)}>
           <Pencil size={14} /> Editar cadastro
         </button>
-        <button className="primary" onClick={appointment}>
+        <button className="primary" onClick={() => newService(c)}>
           <Plus size={14} /> Novo atendimento
         </button>
       </div>
@@ -904,26 +1084,17 @@ function ClientProfile({
               <div className="mini-grid">
                 <section className="panel">
                   <small>Último serviço realizado</small>
-                  <h3>
-                    {c.atendimentos?.[0]?.descricao || "Nenhum atendimento"}
-                  </h3>
+                  <h3>{latestService?.descricao || "Nenhum atendimento"}</h3>
                   <small>
-                    {c.atendimentos?.[0]
-                      ? brDate(c.atendimentos[0].data.slice(0, 10))
+                    {latestService
+                      ? `${brDate(latestService.data)} · ${[latestService.origem, latestService.observacoes].filter(Boolean).join(" · ")}`
                       : "Registre o primeiro atendimento"}
                   </small>
                 </section>
                 <section className="panel">
                   <small>Próximo agendamento</small>
-                  <h3>
-                    {brDate(
-                      c.agendamentos?.find((a) => a.data >= today())?.data,
-                    )}
-                  </h3>
-                  <small>
-                    {c.agendamentos?.find((a) => a.data >= today())
-                      ?.servico_solicitado || "Sem agendamento"}
-                  </small>
+                  <h3>{brDate(next?.data)}</h3>
+                  <small>{next?.servico_solicitado || "Sem agendamento"}</small>
                 </section>
               </div>
               <section className="panel pending">
@@ -1089,7 +1260,9 @@ function Tasks({
                 </option>
                 {(client.veiculos || []).map((vehicle) => (
                   <option key={vehicle.id} value={`vehicle:${vehicle.id}`}>
-                    {[vehicle.marca, vehicle.modelo].filter(Boolean).join(" ") || "Veículo"}
+                    {[vehicle.marca, vehicle.modelo]
+                      .filter(Boolean)
+                      .join(" ") || "Veículo"}
                     {vehicle.placa ? ` · ${vehicle.placa}` : ""}
                   </option>
                 ))}
@@ -1114,11 +1287,18 @@ function Tasks({
         <div className="progress-caption">
           {done} de {filteredTasks.length} serviços concluídos{" "}
           <span>
-            {filteredTasks.length ? Math.round((done / filteredTasks.length) * 100) : 0}%
+            {filteredTasks.length
+              ? Math.round((done / filteredTasks.length) * 100)
+              : 0}
+            %
           </span>
         </div>
         <Progress
-          value={filteredTasks.length ? Math.round((done / filteredTasks.length) * 100) : 0}
+          value={
+            filteredTasks.length
+              ? Math.round((done / filteredTasks.length) * 100)
+              : 0
+          }
         />
       </section>
       <div className={kanban ? "kanban" : "task-groups"}>

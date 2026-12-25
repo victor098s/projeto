@@ -26,11 +26,6 @@ const EXTRACTION_SCHEMA = {
       nullable: true,
       description: "Nome do cliente exatamente como mencionado, ou null se não informado.",
     },
-    cliente_telefone: {
-      type: Type.STRING,
-      nullable: true,
-      description: "Telefone do cliente se informado explicitamente, ou null.",
-    },
     veiculo_marca: {
       type: Type.STRING,
       nullable: true,
@@ -117,7 +112,7 @@ Sua tarefa é organizar descrições (texto ou áudio) de serviços automotivos 
 
 REGRAS OBRIGATÓRIAS:
 1. NUNCA invente informações.
-2. NUNCA complete placas, anos, quilometragens, telefones ou valores por suposição.
+2. NUNCA complete placas, anos, quilometragens ou valores por suposição.
 3. NUNCA invente nomes de clientes ou responsáveis.
 4. NUNCA presuma que uma peça foi utilizada se ela não foi mencionada.
 5. Campos não identificados devem obrigatoriamente retornar null.
@@ -152,32 +147,31 @@ function sanitizeExtracted(raw = {}) {
 
   const dataServico =
     raw.data_servico && /^\d{4}-\d{2}-\d{2}$/.test(String(raw.data_servico).trim())
-      ? String(raw.data_servico).trim()
+      ?String(raw.data_servico).trim()
       : null;
 
   return {
-    transcricao: raw.transcricao ? String(raw.transcricao).trim() : null,
-    cliente_nome: raw.cliente_nome ? String(raw.cliente_nome).trim() : null,
-    cliente_telefone: raw.cliente_telefone ? String(raw.cliente_telefone).trim() : null,
-    veiculo_marca: raw.veiculo_marca ? String(raw.veiculo_marca).trim() : null,
-    veiculo_modelo: raw.veiculo_modelo ? String(raw.veiculo_modelo).trim() : null,
-    veiculo_placa: raw.veiculo_placa ? normalizePlate(String(raw.veiculo_placa)) : null,
-    veiculo_cor: raw.veiculo_cor ? String(raw.veiculo_cor).trim() : null,
+    transcricao: raw.transcricao ?String(raw.transcricao).trim() : null,
+    cliente_nome: raw.cliente_nome ?String(raw.cliente_nome).trim() : null,
+    veiculo_marca: raw.veiculo_marca ?String(raw.veiculo_marca).trim() : null,
+    veiculo_modelo: raw.veiculo_modelo ?String(raw.veiculo_modelo).trim() : null,
+    veiculo_placa: raw.veiculo_placa ?normalizePlate(String(raw.veiculo_placa)) : null,
+    veiculo_cor: raw.veiculo_cor ?String(raw.veiculo_cor).trim() : null,
     veiculo_ano: ano,
     veiculo_quilometragem: km,
     data_servico: dataServico,
-    descricao_servico: raw.descricao_servico ? String(raw.descricao_servico).trim() : null,
-    pecas_utilizadas: raw.pecas_utilizadas ? String(raw.pecas_utilizadas).trim() : null,
+    descricao_servico: raw.descricao_servico ?String(raw.descricao_servico).trim() : null,
+    pecas_utilizadas: raw.pecas_utilizadas ?String(raw.pecas_utilizadas).trim() : null,
     valor_pecas: valorPecas,
     valor_mao_obra: valorMaoObra,
     valor_total_calculado: totals.valor_total,
-    observacoes: raw.observacoes ? String(raw.observacoes).trim() : null,
-    responsavel: raw.responsavel ? String(raw.responsavel).trim() : null,
+    observacoes: raw.observacoes ?String(raw.observacoes).trim() : null,
+    responsavel: raw.responsavel ?String(raw.responsavel).trim() : null,
     conflitos: Array.isArray(raw.conflitos)
-      ? raw.conflitos.map((x) => String(x).trim()).filter(Boolean)
+      ?raw.conflitos.map((x) => String(x).trim()).filter(Boolean)
       : [],
     campos_incertos: Array.isArray(raw.campos_incertos)
-      ? raw.campos_incertos.map((x) => String(x).trim()).filter(Boolean)
+      ?raw.campos_incertos.map((x) => String(x).trim()).filter(Boolean)
       : [],
   };
 }
@@ -214,6 +208,13 @@ function mapGeminiError(error) {
       "Limite de requisições da API Gemini atingido no momento. Aguarde alguns instantes ou preencha os campos manualmente.",
     );
     err.statusCode = 429;
+    return err;
+  }
+  if (status === 503 || /high demand|temporarily unavailable|overloaded/i.test(msg)) {
+    const err = new Error(
+      "O Gemini está com alta demanda no momento. Tente novamente em alguns instantes.",
+    );
+    err.statusCode = 503;
     return err;
   }
   if (/fetch failed|enotfound|econnrefused|etimedout|network|unavailable/i.test(msg)) {
@@ -254,10 +255,11 @@ async function runExtraction(parts) {
       break;
     } catch (error) {
       lastError = error;
-      const status = error?.status || error?.statusCode || error?.code;
+      const status = error?.status || error?.code;
       const msg = String(error?.message || "");
       const isModelUnavailable = status === 404 || /not_found|no longer available/i.test(msg);
-      if (!isModelUnavailable) {
+      const isTemporaryUnavailable = status === 503 || /high demand|temporarily unavailable|overloaded/i.test(msg);
+      if (!isModelUnavailable && !isTemporaryUnavailable) {
         throw mapGeminiError(error);
       }
     }
