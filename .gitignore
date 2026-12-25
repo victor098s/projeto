@@ -1,0 +1,7 @@
+node_modules/
+release/
+frontend/dist/
+.env
+backend/.env
+backend/storage/
+frontend/.vite-cache/
