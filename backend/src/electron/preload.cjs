@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const apiArgument = process.argv.find(argument => argument.startsWith('--oficina-api-base='));
+const apiBaseUrl = apiArgument ? apiArgument.slice('--oficina-api-base='.length) : '';
 contextBridge.exposeInMainWorld('oficina', {
-  invoke: (action, payload) => ipcRenderer.invoke('oficina:invoke', action, payload),
+  apiBaseUrl,
   pickPhoto: id => ipcRenderer.invoke('oficina:pick-photo', id),
   backup: () => ipcRenderer.invoke('oficina:backup'),
   restore: () => ipcRenderer.invoke('oficina:restore'),

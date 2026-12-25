@@ -2,11 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { notaServicoController } from "../controllers/notaServicoController.js";
 
-export function registerRoutes(ipcMain, controller, { BrowserWindow, dialog, root } = {}) {
-  ipcMain.handle("oficina:invoke", (_event, action, payload = {}) =>
-    controller.invoke(action, payload),
-  );
-
+export function registerRoutes(ipcMain, { BrowserWindow, dialog, root } = {}) {
   ipcMain.handle("oficina:pdf-preview", async (_event, payload = {}) => {
     const { buffer, filename } = await notaServicoController.generatePdfBuffer(payload);
     const docsDir = path.join(root, "documentos");

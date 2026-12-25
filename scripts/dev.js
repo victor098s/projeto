@@ -14,10 +14,9 @@ const vite = await createServer({
 });
 await vite.listen();
 const address = vite.httpServer.address();
-const env = {
-  ...process.env,
-  VITE_DEV_SERVER_URL: `http://127.0.0.1:${address.port}`,
-};
+const env = { ...process.env };
+delete env.ELECTRON_RUN_AS_NODE;
+env.VITE_DEV_SERVER_URL = `http://127.0.0.1:${address.port}`;
 vite.printUrls();
 const child = spawn(electronPath, [".", "--enable-logging"], {
   cwd: projectRoot,

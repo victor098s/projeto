@@ -29,6 +29,7 @@ import {
   FileText,
 } from "lucide-react";
 import { ServiceNotesPage } from "./components/ServiceNotes.jsx";
+import { apiInvoke } from "./api/client.js";
 import {
   Clients,
   Dashboard,
@@ -82,7 +83,7 @@ function App() {
     [view, setView] = useState("Semana");
   async function refresh() {
     try {
-      const d = await api.invoke("init");
+      const d = await apiInvoke("init");
       setData(d);
     } catch (e) {
       flash(e.message, "error");
@@ -112,7 +113,7 @@ function App() {
   }
   const call = async (action, p) => {
     try {
-      const v = await api.invoke(action, p);
+      const v = await apiInvoke(action, p);
       await refresh();
       setModal(null);
       setEditing(null);

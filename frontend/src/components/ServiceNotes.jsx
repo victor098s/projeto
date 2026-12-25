@@ -23,8 +23,9 @@ import {
 } from "lucide-react";
 import { Header, Stat, Modal, Empty } from "./shared.jsx";
 import logoOficina from "../assets/logo_oficinajr-certo.png";
+import { apiInvoke } from "../api/client.js";
 
-const api = window.oficina;
+const nativeApi = window.oficina;
 
 const todayStr = () => {
   const d = new Date();
@@ -295,7 +296,7 @@ function GeminiAssistantPanel({ clients, onApply, onClose, flash }) {
     }
     setLoading(true);
     try {
-      const res = await api.invoke("gemini.parseText", { texto: textInput });
+      const res = await apiInvoke("gemini.parseText", { texto: textInput });
       handleAiResponse(res);
       flash("Análise concluída! Confira as sugestões antes de aplicar.");
     } catch (err) {
@@ -314,7 +315,7 @@ function GeminiAssistantPanel({ clients, onApply, onClose, flash }) {
     setLoading(true);
     try {
       const audioBase64 = await blobToBase64(audioBlob);
-      const res = await api.invoke("gemini.parseAudio", {
+      const res = await apiInvoke("gemini.parseAudio", {
         audioBase64,
         mimeType: audioMime,
       });
@@ -836,7 +837,7 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
     e.preventDefault();
     setSaving(true);
     try {
-      const saved = await api.invoke("nota.save", {
+      const saved = await apiInvoke("nota.save", {
         ...form,
         id_cliente: form.id_cliente ? Number(form.id_cliente) : null,
         id_veiculo: form.id_veiculo ? Number(form.id_veiculo) : null,
@@ -1400,7 +1401,7 @@ function NotaPreviewModal({
   async function handlePreviewPdf() {
     setBusy(true);
     try {
-      await api.previewPdf({ mode, ids });
+      await nativeApi.previewPdf({ mode, ids });
     } catch (err) {
       flash(err.message || "Erro ao abrir pré-visualização do PDF.", "error");
     } finally {
@@ -1411,7 +1412,7 @@ function NotaPreviewModal({
   async function handleSavePdf() {
     setBusy(true);
     try {
-      const res = await api.savePdf({ mode, ids });
+      const res = await nativeApi.savePdf({ mode, ids });
       if (res?.filePath) flash(`PDF salvo em ${res.filePath}`);
     } catch (err) {
       flash(err.message || "Erro ao salvar PDF.", "error");
@@ -1423,7 +1424,7 @@ function NotaPreviewModal({
   async function handlePrint() {
     setBusy(true);
     try {
-      const res = await api.printNote({
+      const res = await nativeApi.printNote({
         mode,
         ids,
         deviceName: selectedPrinter || undefined,
@@ -1601,7 +1602,7 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
   async function loadNotes(customFilters = filters) {
     setLoading(true);
     try {
-      const res = await api.invoke("nota.list", customFilters);
+      const res = await apiInvoke("nota.list", customFilters);
       setNotes(res?.items || []);
     } catch (err) {
       flash(
@@ -1646,7 +1647,7 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
   async function handleArchive(nota) {
     if (!confirm(`Arquivar a nota ${nota.numero_nota}? Ela continuará preservada no banco de dados.`)) return;
     try {
-      await api.invoke("nota.status", {
+      await apiInvoke("nota.status", {
         id_nota: nota.id_nota,
         status: "Arquivada",
       });
@@ -1667,7 +1668,7 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
       )
     ) return;
     try {
-      await api.invoke("nota.delete", { id_nota: nota.id_nota });
+      await apiInvoke("nota.delete", { id_nota: nota.id_nota });
       flash(`Nota ${nota.numero_nota} excluída.`);
       loadNotes(filters);
       onDataChanged?.();
@@ -1685,7 +1686,7 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
     );
     setUpdatingPaymentIds((current) => new Set(current).add(nota.id_nota));
     try {
-      const saved = await api.invoke("nota.paymentStatus", {
+      const saved = await apiInvoke("nota.paymentStatus", {
         id_nota: nota.id_nota,
         status_pagamento,
       });

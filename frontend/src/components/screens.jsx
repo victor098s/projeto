@@ -22,6 +22,7 @@ import {
   CircleCheck,
 } from "lucide-react";
 import { Header, Stat, Info, Progress, Empty } from "./shared.jsx";
+import { apiInvoke } from "../api/client.js";
 const today = () => {
   const d = new Date();
   return [
@@ -302,8 +303,7 @@ function Dashboard({ data, goto, open }) {
   }, []);
   useEffect(() => {
     let active = true;
-    window.oficina
-      .invoke("dashboard.services", { month: servicesMonth })
+    apiInvoke("dashboard.services", { month: servicesMonth })
       .then((result) => {
         if (active) setServices(result);
       })
