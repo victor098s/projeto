@@ -179,7 +179,8 @@ export const notaServicoModel = {
 
       if (data.id_veiculo) {
         const vRes = await cx.query(
-          `SELECT * FROM veiculos WHERE id = $1`,
+          `SELECT id, cliente_id, marca, modelo, placa, cor, ano_fabricacao, ano_modelo, quilometragem
+           FROM veiculos WHERE id = $1`,
           [data.id_veiculo],
         );
         if (!vRes.rowCount) {
@@ -525,7 +526,9 @@ export const notaServicoModel = {
     ]);
 
     const clients = clientsRes.rows;
-    const vehicles = vehiclesRes.rows;
+    const vehicles = vehiclesRes.rows.map(
+      ({ imagem_dados, imagem_mime, ...vehicle }) => vehicle,
+    );
 
     const vehiclesByClient = new Map();
     for (const v of vehicles) {

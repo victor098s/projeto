@@ -1,10 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
-import { notaServicoController } from "../controllers/notaServicoController.js";
+import { createRemotePdf } from "../src/electron/remotePdf.js";
 
-export function registerRoutes(ipcMain, { BrowserWindow, dialog, root } = {}) {
+export function registerRoutes(
+  ipcMain,
+  { BrowserWindow, dialog, root, api } = {},
+) {
+  if (!api) throw new Error("API não configurada para os canais Electron.");
+  const pdf = createRemotePdf(api);
+
   ipcMain.handle("oficina:pdf-preview", async (_event, payload = {}) => {
-    const { buffer, filename } = await notaServicoController.generatePdfBuffer(payload);
+    const { buffer, filename } = await pdf.generatePdfBuffer(payload);
     const docsDir = path.join(root, "documentos");
     fs.mkdirSync(docsDir, { recursive: true });
     const filePath = path.join(docsDir, filename);
@@ -27,7 +33,7 @@ export function registerRoutes(ipcMain, { BrowserWindow, dialog, root } = {}) {
   });
 
   ipcMain.handle("oficina:pdf-save", async (_event, payload = {}) => {
-    const { buffer, filename } = await notaServicoController.generatePdfBuffer(payload);
+    const { buffer, filename } = await pdf.generatePdfBuffer(payload);
     const { canceled, filePath } = await dialog.showSaveDialog({
       title: "Salvar Nota de Serviço em PDF",
       defaultPath: path.join(root, "documentos", filename),
@@ -40,7 +46,7 @@ export function registerRoutes(ipcMain, { BrowserWindow, dialog, root } = {}) {
 
   ipcMain.handle("oficina:pdf-print", async (event, payload = {}) => {
     const mode = payload.mode === "a4-double" ? "a4-double" : "a5";
-    const { html } = await notaServicoController.buildPrintHtml({
+    const { html } = await pdf.buildPrintHtml({
       mode,
       ids: payload.ids,
     });

@@ -978,6 +978,7 @@ function ClientProfile({
   client: c,
   setPage,
   edit,
+  photo,
   newService,
   appointment,
   task,
@@ -1151,7 +1152,7 @@ function ClientProfile({
               key={v.id}
               v={{ ...v, proprietario: c.nome }}
               open={() => setTab("Visão geral")}
-              photo={() => {}}
+              photo={() => photo?.(v)}
             />
           ))}
         </div>
@@ -1555,7 +1556,7 @@ function CalendarPage({
     </>
   );
 }
-function SettingsPage({ settings, save, backup, restore }) {
+function SettingsPage({ settings, save, backup, restore, apiBaseUrl, remoteApi }) {
   return (
     <>
       <Header
@@ -1637,16 +1638,28 @@ function SettingsPage({ settings, save, backup, restore }) {
         </div>
       </section>
       <section className="panel backups">
-        <h2>Dados locais</h2>
-        <small>O banco de dados e as imagens ficam neste computador.</small>
-        <div>
-          <button className="secondary" onClick={backup}>
-            <Download size={15} /> Criar backup
-          </button>
-          <button className="secondary" onClick={restore}>
-            Restaurar backup
-          </button>
-        </div>
+        <h2>Conexão e dados</h2>
+        <small>
+          {remoteApi
+            ? "Backend remoto (Render) + PostgreSQL (Neon)"
+            : "Backend local + PostgreSQL"}
+        </small>
+        <Info label="URL da API" value={apiBaseUrl} />
+        {remoteApi ? (
+          <small>
+            O backup e a restauração locais ficam indisponíveis com a API
+            remota. Use os backups do provedor do banco (Neon/Render).
+          </small>
+        ) : (
+          <div>
+            <button className="secondary" onClick={backup}>
+              <Download size={15} /> Criar backup
+            </button>
+            <button className="secondary" onClick={restore}>
+              Restaurar backup
+            </button>
+          </div>
+        )}
       </section>
     </>
   );

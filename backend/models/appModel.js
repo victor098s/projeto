@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { pool } from "../config/database.js";
 
 const q = (sql, values = []) => pool.query(sql, values);
@@ -193,10 +195,15 @@ export async function saveClient(d) {
     }
     for (const v of d.veiculos || []) {
       if (!v.marca && !v.modelo) continue;
+      const toYear = (value) => {
+        const n = Number(value);
+        return Number.isInteger(n) && n > 0 ? n : null;
+      };
       const values = [
         v.marca,
         v.modelo,
-        +v.ano || null,
+        toYear(v.ano_fabricacao),
+        toYear(v.ano ?? v.ano_modelo),
         v.placa?.toUpperCase(),
         v.cor || null,
         +v.quilometragem || 0,
@@ -204,12 +211,12 @@ export async function saveClient(d) {
       ];
       if (v.id)
         await cx.query(
-          "UPDATE veiculos SET marca=$1,modelo=$2,ano_modelo=$3,placa=$4,cor=$5,quilometragem=$6,combustivel=$7,updated_at=CURRENT_TIMESTAMP WHERE id=$8 AND cliente_id=$9",
+          "UPDATE veiculos SET marca=$1,modelo=$2,ano_fabricacao=$3,ano_modelo=$4,placa=$5,cor=$6,quilometragem=$7,combustivel=$8,updated_at=CURRENT_TIMESTAMP WHERE id=$9 AND cliente_id=$10",
           [...values, v.id, id],
         );
       else
         await cx.query(
-          "INSERT INTO veiculos(cliente_id,marca,modelo,ano_modelo,placa,cor,quilometragem,combustivel,principal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+          "INSERT INTO veiculos(cliente_id,marca,modelo,ano_fabricacao,ano_modelo,placa,cor,quilometragem,combustivel,principal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
           [id, ...values, !!v.principal],
         );
     }
@@ -397,9 +404,68 @@ export async function execute(action, p = {}) {
 export async function vehicleExists(id) {
   return (await q("SELECT id FROM veiculos WHERE id=$1", [id])).rowCount > 0;
 }
-export async function updateVehiclePhoto(id, file) {
-  await q(
-    "UPDATE veiculos SET imagem_path=$1,imagem_origem='personalizada',updated_at=CURRENT_TIMESTAMP WHERE id=$2",
-    [file, id],
+
+export async function updateVehiclePhoto(id, photo) {
+  const buffer = photo?.buffer;
+  const mimeType = String(photo?.mimeType || "image/jpeg")
+    .trim()
+    .toLowerCase();
+  if (!buffer?.length) throw new Error("Imagem inválida.");
+  if (buffer.length > 12 * 1024 * 1024)
+    throw new Error("A imagem deve ter até 12 MB.");
+  const result = await q(
+    "UPDATE veiculos SET imagem_dados=$1,imagem_mime=$2,imagem_path=NULL,imagem_origem='personalizada',updated_at=CURRENT_TIMESTAMP WHERE id=$3",
+    [buffer, mimeType, id],
   );
+  if (!result.rowCount) throw new Error("Veículo não encontrado.");
+  return result.rowCount;
+}
+
+const PHOTO_MIME_BY_EXT = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+};
+
+export async function migrateVehiclePhotosFromDisk(root = "") {
+  const result = await q(
+    "SELECT id, imagem_path FROM veiculos WHERE imagem_dados IS NULL AND imagem_path IS NOT NULL",
+  );
+  let migrated = 0;
+  for (const row of result.rows) {
+    const stored = String(row.imagem_path || "").trim();
+    if (!stored) continue;
+    const candidates = path.isAbsolute(stored)
+      ? [stored]
+      : [
+          stored,
+          path.resolve(stored),
+          root ? path.join(root, stored) : "",
+        ].filter(Boolean);
+    const file = candidates.find((candidate) => {
+      try {
+        return fs.statSync(candidate).isFile();
+      } catch {
+        return false;
+      }
+    });
+    if (!file) continue;
+    try {
+      const buffer = fs.readFileSync(file);
+      if (!buffer.length) continue;
+      const mimeType =
+        PHOTO_MIME_BY_EXT[path.extname(file).toLowerCase()] || "image/jpeg";
+      await updateVehiclePhoto(row.id, { buffer, mimeType });
+      migrated += 1;
+    } catch (error) {
+      console.warn(
+        `Não foi possível migrar a foto do veículo ${row.id} para o banco:`,
+        error.message,
+      );
+    }
+  }
+  if (migrated > 0)
+    console.log(`${migrated} foto(s) de veículo migrada(s) para o PostgreSQL.`);
+  return migrated;
 }

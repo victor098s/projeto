@@ -84,7 +84,6 @@ const emptyNotaForm = () => ({
   id_veiculo: "",
   cliente_nome: "",
   cliente_telefone: "",
-  cliente_documento: "",
   veiculo_marca: "",
   veiculo_modelo: "",
   veiculo_placa: "",
@@ -153,8 +152,7 @@ function GeminiAssistantPanel({ clients, onApply, onClose, flash }) {
   const streamRef = useRef(null);
 
   useEffect(() => {
-    api
-      .invoke("gemini.status")
+    apiInvoke("gemini.status")
       .then((s) => s && setGeminiStatus(s))
       .catch(() => {});
 
@@ -701,6 +699,7 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
   const [showAi, setShowAi] = useState(false);
   const [clientFilter, setClientFilter] = useState("");
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const setField = (k, v) => setForm((prev) => ({ ...prev, [k]: v }));
 
@@ -738,7 +737,6 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
       id_cliente: String(c.id),
       cliente_nome: c.nome,
       cliente_telefone: c.whatsapp || c.telefone || "",
-      cliente_documento: c.documento || "",
       ...(firstVehicle
         ? {
             id_veiculo: String(firstVehicle.id),
@@ -788,7 +786,6 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
         clientObj?.telefone ||
         extracted.cliente_telefone ||
         prev.cliente_telefone,
-      cliente_documento: clientObj?.documento || prev.cliente_documento,
       veiculo_marca:
         vehicleObj?.marca || extracted.veiculo_marca || prev.veiculo_marca,
       veiculo_modelo:
@@ -835,6 +832,8 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const saved = await apiInvoke("nota.save", {
@@ -849,6 +848,7 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
     } catch (err) {
       flash(err.message || "Erro ao salvar a nota de serviço.", "error");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -856,7 +856,12 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
   return (
     <>
       <header className="page-head">
-        <button type="button" className="icon-button" onClick={onCancel}>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={onCancel}
+          disabled={saving}
+        >
           <ArrowLeft size={17} />
         </button>
         <div>
@@ -874,6 +879,7 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
           type="button"
           className="ai-highlight-btn"
           onClick={() => setShowAi((s) => !s)}
+          disabled={saving}
         >
           <Sparkles size={16} /> Preencher com IA
         </button>
@@ -942,7 +948,7 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
             </label>
           </div>
 
-          <div className="form-three">
+          <div className="form-two">
             <label>
               Nome do cliente *
               <input
@@ -960,15 +966,6 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
                 onChange={(e) => setField("cliente_telefone", e.target.value)}
                 readOnly={Boolean(form.id_cliente)}
                 placeholder="(11) 99999-0000"
-              />
-            </label>
-            <label>
-              CPF / Documento (se disponível)
-              <input
-                value={form.cliente_documento}
-                onChange={(e) => setField("cliente_documento", e.target.value)}
-                readOnly={Boolean(form.id_cliente)}
-                placeholder="Não informado"
               />
             </label>
           </div>
@@ -1204,16 +1201,33 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
         </section>
 
         <div className="form-actions">
-          <button type="button" className="secondary" onClick={onCancel}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={onCancel}
+            disabled={saving}
+          >
             Cancelar
           </button>
-          <button type="submit" className="primary" disabled={saving}>
-            <Check size={15} />
-            {saving
-              ? "Salvando..."
-              : form.id_nota
-                ? "Atualizar Nota de Serviço"
-                : "Salvar Nota de Serviço"}
+          <button
+            type="submit"
+            className="primary"
+            disabled={saving}
+            aria-busy={saving}
+          >
+            {saving ? (
+              <>
+                <span className="btn-spinner" aria-hidden="true" />
+                Salvando...
+              </>
+            ) : (
+              <>
+                <Check size={15} />
+                {form.id_nota
+                  ? "Atualizar Nota de Serviço"
+                  : "Salvar Nota de Serviço"}
+              </>
+            )}
           </button>
         </div>
       </form>
@@ -1260,12 +1274,6 @@ function PaperReportPreview({ nota, settings, compact = false }) {
               <small>Telefone</small>
               <span>{nota.cliente_telefone || "—"}</span>
             </div>
-            {nota.cliente_documento && (
-              <div>
-                <small>CPF / Doc</small>
-                <span>{nota.cliente_documento}</span>
-              </div>
-            )}
           </div>
         </div>
 
@@ -1371,8 +1379,7 @@ function NotaPreviewModal({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api
-      .getPrinters?.()
+    Promise.resolve(nativeApi?.getPrinters?.())
       .then((list) => {
         if (Array.isArray(list)) {
           setPrinters(list);
@@ -1976,9 +1983,12 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
                       type="button"
                       title="Gerar PDF A5"
                       onClick={() =>
-                        api
-                          .previewPdf({ mode: "a5", ids: [n.id_nota] })
-                          .catch((e) => flash(e.message, "error"))
+                        Promise.resolve(
+                          nativeApi?.previewPdf?.({
+                            mode: "a5",
+                            ids: [n.id_nota],
+                          }),
+                        ).catch((e) => flash(e.message, "error"))
                       }
                     >
                       <FileDown />

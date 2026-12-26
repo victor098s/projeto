@@ -1,16 +1,22 @@
 # Oficina JR
 
-Aplicativo desktop de gestão automotiva para Windows, com JavaScript, React + Vite, Electron e PostgreSQL local.
+Aplicativo desktop de gestão automotiva para Windows, com JavaScript, React + Vite, Electron e PostgreSQL.
 
 ## Preparar e executar
 
-1. Instale Node.js 20 ou mais recente e PostgreSQL.
-2. Crie o banco com `createdb -U postgres oficina_db` (ou execute `CREATE DATABASE oficina_db;` no psql).
-3. Copie `backend/.env.example` para `backend/.env` e informe as credenciais locais.
-4. Execute `npm install` e inicie com `npm run dev`.
-4. Para gerar o instalador Windows: `npm run dist`. O arquivo será criado em `release/`.
+1. Instale Node.js 20 ou mais recente.
+2. Execute `npm install`.
+3. Configure `backend/.env` com:
+   - `API_AUTH_TOKEN=...` (o mesmo valor configurado no Render; obrigatório para a API remota);
+   - opcionalmente `OFICINA_API_URL=...` para sobrescrever a URL padrão `https://projeto-p2qj.onrender.com` (ex.: backend local `http://127.0.0.1:3333`).
+4. Inicie com `npm run dev`.
+5. Para gerar o instalador Windows: `npm run dist`. O arquivo será criado em `release/`.
 
-O schema PostgreSQL é aplicado automaticamente na primeira execução. Backups e restaurações usam arquivos SQL e requerem `pg_dump` e `psql` no PATH.
+Por padrão o app usa o backend no **Render** com o banco no **Neon**, o mesmo do app mobile. Sem `API_AUTH_TOKEN` válido a API responde `401 Não autorizado`.
+
+Com a API remota, backup/restauração locais ficam indisponíveis (use os backups do provedor do banco). As fotos são enviadas pela ação `vehicle.setPhoto`, e os PDFs/impressões são gerados no Electron a partir dos dados da API.
+
+Para voltar a usar um backend/PostgreSQL local, rode `npm run server` e defina `OFICINA_API_URL=http://127.0.0.1:3333` em `backend/.env`; nesse modo backups e restaurações SQL locais continuam disponíveis e requerem `pg_dump` e `psql` no PATH.
 
 ## O que já está preparado
 

@@ -1,21 +1,31 @@
-import { app, BrowserWindow, ipcMain, dialog, session } from "electron";
+import electronUpdater from "electron-updater";
+const { autoUpdater } = electronUpdater;
+import { app, BrowserWindow, ipcMain, dialog, session, Menu } from "electron";
 import path from "node:path";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import {
-  pool,
-  verifyConnection,
-  closeDatabase,
-} from "../../config/database.js";
-import { createAppController } from "../../controllers/appController.js";
-import { createHttpApp } from "../../app.js";
+import dotenv from "dotenv";
 import { registerRoutes } from "../../routes/ipcRoutes.js";
+import {
+  createRemoteApi,
+  DEFAULT_API_URL,
+  normalizeBaseUrl,
+} from "./remoteApi.js";
+
 const here = path.dirname(fileURLToPath(import.meta.url));
-let controller;
-let apiServer;
-let apiBaseUrl;
-function createWindow(apiBaseUrl) {
+dotenv.config({ path: path.resolve(here, "../../.env") });
+
+// Backend padrão no Render, o mesmo usado pelo app mobile.
+// Para usar um backend local, defina OFICINA_API_URL em backend/.env.
+const apiBaseUrl =
+  normalizeBaseUrl(process.env.OFICINA_API_URL) || DEFAULT_API_URL;
+const apiToken = String(
+  process.env.API_AUTH_TOKEN || process.env.OFICINA_API_TOKEN || "",
+).trim();
+const api = createRemoteApi({ baseUrl: apiBaseUrl, token: apiToken });
+
+function createWindow() {
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -23,15 +33,20 @@ function createWindow(apiBaseUrl) {
     minHeight: 720,
     backgroundColor: "#111318",
     title: "Oficina JR",
+    autoHideMenuBar: true,
     icon: path.join(here, "../../assets/app-icon.png"),
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      additionalArguments: [`--oficina-api-base=${apiBaseUrl}`],
+      additionalArguments: [
+        `--oficina-api-base=${api.baseUrl}`,
+        ...(api.token ? [`--oficina-api-token=${api.token}`] : []),
+      ],
     },
   });
+  win.setMenuBarVisibility(false);
   win.webContents.on("did-fail-load", (_event, code, description, url) =>
     console.error("Falha ao carregar a interface:", code, description, url),
   );
@@ -55,28 +70,11 @@ function createWindow(apiBaseUrl) {
       );
   return win;
 }
-function startLocalApi(appController) {
-  const requestedPort = Number.parseInt(
-    process.env.ELECTRON_API_PORT || "",
-    10,
-  );
-  const port =
-    Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPort : 0;
-  return new Promise((resolve, reject) => {
-    const server = createHttpApp(appController, { trustedLocal: true }).listen(
-      port,
-      "127.0.0.1",
-    );
-    server.once("error", reject);
-    server.once("listening", () => {
-      const address = server.address();
-      resolve({ server, baseUrl: `http://127.0.0.1:${address.port}` });
-    });
-  });
-}
+
 app
   .whenReady()
   .then(async () => {
+    Menu.setApplicationMenu(null);
     const root = path.join(app.getPath("userData"), "OficinaJR");
     for (const dir of ["imagens/veiculos", "documentos", "backups"])
       fs.mkdirSync(path.join(root, dir), { recursive: true });
@@ -88,24 +86,16 @@ app
         callback(permission === "media");
       },
     );
-    await verifyConnection();
-    await pool.query(
-      fs.readFileSync(path.join(here, "../../database/schema.sql"), "utf8"),
-    );
-    const migrationsDir = path.join(here, "../../database/migrations");
-    if (fs.existsSync(migrationsDir)) {
-      const migrationFiles = fs
-        .readdirSync(migrationsDir)
-        .filter((f) => f.endsWith(".sql"))
-        .sort();
-      for (const file of migrationFiles) {
-        await pool.query(
-          fs.readFileSync(path.join(migrationsDir, file), "utf8"),
-        );
-      }
+
+    console.log(`API do Oficina JR: ${api.baseUrl}`);
+    if (api.isRemote && !api.token) {
+      console.warn(
+        "API_AUTH_TOKEN não configurado em backend/.env. A API remota responderá 401 até o token ser informado.",
+      );
     }
-    controller = createAppController(root);
-    registerRoutes(ipcMain, { BrowserWindow, dialog, root });
+
+    registerRoutes(ipcMain, { BrowserWindow, dialog, root, api });
+
     ipcMain.handle("oficina:pick-photo", async (_event, vehicleId) => {
       const { canceled, filePaths } = await dialog.showOpenDialog({
         properties: ["openFile"],
@@ -114,9 +104,36 @@ app
         ],
       });
       if (canceled || !filePaths[0]) return null;
-      return controller.setPhoto(vehicleId, filePaths[0]);
+      const filePath = filePaths[0];
+      const ext = path.extname(filePath).toLowerCase();
+      if (![".jpg", ".jpeg", ".png", ".webp"].includes(ext)) {
+        throw new Error("Formato de imagem inválido.");
+      }
+      const stat = fs.statSync(filePath);
+      if (stat.size > 12 * 1024 * 1024) {
+        throw new Error("A imagem deve ter até 12 MB.");
+      }
+      const mimeType =
+        ext === ".png"
+          ? "image/png"
+          : ext === ".webp"
+            ? "image/webp"
+            : "image/jpeg";
+      await api.invoke("vehicle.setPhoto", {
+        id: vehicleId,
+        imageBase64: fs.readFileSync(filePath).toString("base64"),
+        mimeType,
+        filename: path.basename(filePath),
+      });
+      return true;
     });
+
     ipcMain.handle("oficina:backup", async () => {
+      if (api.isRemote) {
+        throw new Error(
+          `Backup local indisponível: o aplicativo está conectado à API remota (${api.baseUrl}). Use os backups do provedor do banco (Neon/Render).`,
+        );
+      }
       const { filePath, canceled } = await dialog.showSaveDialog({
         defaultPath: path.join(
           root,
@@ -151,7 +168,13 @@ app
         throw error;
       }
     });
+
     ipcMain.handle("oficina:restore", async () => {
+      if (api.isRemote) {
+        throw new Error(
+          `Restauração local indisponível: o aplicativo está conectado à API remota (${api.baseUrl}). Use os backups do provedor do banco (Neon/Render).`,
+        );
+      }
       const { filePaths, canceled } = await dialog.showOpenDialog({
         defaultPath: path.join(root, "backups"),
         properties: ["openFile"],
@@ -192,15 +215,15 @@ app
       }
       return { validated: true, message: "Backup restaurado com sucesso." };
     });
-    const localApi = await startLocalApi(controller);
-    apiServer = localApi.server;
-    apiBaseUrl = localApi.baseUrl;
-    createWindow(apiBaseUrl);
+
+    createWindow();
+    configurarAtualizacoes();
   })
   .catch((error) => {
     console.error("Falha ao iniciar Oficina JR:", error);
     app.exit(1);
   });
+
 function runPostgresTool(command, args) {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -240,6 +263,7 @@ function runPostgresTool(command, args) {
     );
   });
 }
+
 function resolvePostgresTool(command) {
   const executable = process.platform === "win32" ? `${command}.exe` : command;
   const candidates = [
@@ -265,15 +289,85 @@ function resolvePostgresTool(command) {
   ];
   return candidates.find((candidate) => fs.existsSync(candidate)) || executable;
 }
-app.on("before-quit", () => {
-  if (apiServer?.listening) apiServer.close();
-  closeDatabase().catch((error) =>
-    console.error("Erro ao encerrar PostgreSQL:", error.message),
-  );
-});
+
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow(apiBaseUrl);
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
+
+function configurarAtualizacoes() {
+  // Atualizações somente na versão instalada
+  if (!app.isPackaged) return;
+
+  // Baixa automaticamente quando encontrar uma versão nova
+  autoUpdater.autoDownload = true;
+
+  // Instala quando o aplicativo for fechado normalmente
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  // Não considera versões de pré-lançamento
+  autoUpdater.allowPrerelease = false;
+
+  // Permite acompanhar os logs
+  autoUpdater.logger = console;
+
+  autoUpdater.on("checking-for-update", () => {
+    console.log("[Updater] Verificando atualizações...");
+  });
+
+  autoUpdater.on("update-available", (info) => {
+    console.log(
+      `[Updater] Nova versão encontrada: ${info.version}`
+    );
+
+    console.log("[Updater] Iniciando download...");
+  });
+
+  autoUpdater.on("update-not-available", () => {
+    console.log("[Updater] Aplicativo atualizado.");
+  });
+
+  autoUpdater.on("download-progress", (progress) => {
+    console.log(
+      `[Updater] Download: ${progress.percent.toFixed(1)}%`
+    );
+  });
+
+  autoUpdater.on("update-downloaded", (info) => {
+    console.log(
+      `[Updater] Versão ${info.version} baixada com sucesso.`
+    );
+
+    console.log(
+      "[Updater] A atualização será instalada ao fechar o aplicativo."
+    );
+  });
+
+  autoUpdater.on("error", (error) => {
+    console.error("[Updater] Erro:", error);
+  });
+
+  // Primeira verificação
+  autoUpdater.checkForUpdates().catch((error) => {
+    console.error(
+      "[Updater] Falha na verificação:",
+      error
+    );
+  });
+
+  // Verifica novamente a cada 4 horas
+  const intervalo = setInterval(() => {
+    autoUpdater.checkForUpdates().catch((error) => {
+      console.error(
+        "[Updater] Erro na verificação periódica:",
+        error
+      );
+    });
+  }, 4 * 60 * 60 * 1000);
+
+  app.on("before-quit", () => {
+    clearInterval(intervalo);
+  });
+}

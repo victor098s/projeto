@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { pool, verifyConnection, closeDatabase } from "./config/database.js";
 import { createHttpApp } from "./app.js";
 import { createAppController } from "./controllers/appController.js";
+import { migrateVehiclePhotosFromDisk } from "./models/appModel.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Render define PORT automaticamente e exige escuta em 0.0.0.0.
@@ -40,6 +41,7 @@ async function start() {
   const storageRoot = path.join(here, "storage");
   for (const dir of ["imagens/veiculos", "documentos", "backups"])
     fs.mkdirSync(path.join(storageRoot, dir), { recursive: true });
+  await migrateVehiclePhotosFromDisk(storageRoot);
   const app = createHttpApp(createAppController(storageRoot));
   const server = app.listen(port, host, () => {
     console.log(`Oficina JR API HTTP ativa em http://${host}:${port}`);

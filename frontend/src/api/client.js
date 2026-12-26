@@ -1,29 +1,37 @@
-const normalizeBaseUrl = (value) => String(value || "").replace(/\/+$/, "");
+// Backend padrão no Render, o mesmo usado pelo app mobile.
+// Para usar um backend local, defina OFICINA_API_URL em backend/.env
+// (ou VITE_API_URL no ambiente do Vite).
+const DEFAULT_API_URL = "https://projeto-p2qj.onrender.com";
 
-const browserBaseUrl =
-  typeof window !== "undefined" &&
-  /^https?:$/.test(window.location.protocol) &&
-  !["5173", "4173"].includes(window.location.port)
-    ? window.location.origin
-    : "";
+const normalizeBaseUrl = (value) =>
+  String(value || "")
+    .trim()
+    .replace(/\/+$/, "");
 
-const API_BASE_URL = normalizeBaseUrl(
-  window.oficina?.apiBaseUrl ||
-    import.meta.env.VITE_API_URL ||
-    browserBaseUrl ||
-    "http://127.0.0.1:3333",
-);
+const API_BASE_URL =
+  normalizeBaseUrl(window.oficina?.apiBaseUrl) ||
+  normalizeBaseUrl(import.meta.env.VITE_API_URL) ||
+  DEFAULT_API_URL;
 
 const API_TOKEN =
   window.oficina?.apiToken || import.meta.env.VITE_API_TOKEN || "";
 
-export async function apiInvoke(action, payload = {}) {
-  if (!API_BASE_URL) {
-    throw new Error(
-      "A URL da API local não foi configurada. Reinicie o aplicativo.",
-    );
-  }
+export function getApiBaseUrl() {
+  return API_BASE_URL;
+}
 
+export function isRemoteApi() {
+  try {
+    const { hostname } = new URL(API_BASE_URL);
+    return !["127.0.0.1", "localhost", "::1", "[::1]"].includes(
+      hostname.toLowerCase(),
+    );
+  } catch {
+    return true;
+  }
+}
+
+export async function apiInvoke(action, payload = {}) {
   let response;
   try {
     response = await fetch(`${API_BASE_URL}/api/mobile/invoke`, {
@@ -36,7 +44,13 @@ export async function apiInvoke(action, payload = {}) {
     });
   } catch {
     throw new Error(
-      `Não foi possível conectar à API local (${API_BASE_URL}). Verifique se o backend está ativo.`,
+      `Não foi possível conectar à API (${API_BASE_URL}). Verifique sua internet e se o backend está ativo.`,
+    );
+  }
+
+  if (response.status === 401) {
+    throw new Error(
+      "Não autorizado. Configure API_AUTH_TOKEN em backend/.env com o mesmo valor configurado no Render.",
     );
   }
 

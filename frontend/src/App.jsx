@@ -29,7 +29,7 @@ import {
   FileText,
 } from "lucide-react";
 import { ServiceNotesPage } from "./components/ServiceNotes.jsx";
-import { apiInvoke } from "./api/client.js";
+import { apiInvoke, getApiBaseUrl, isRemoteApi } from "./api/client.js";
 import {
   Clients,
   Dashboard,
@@ -141,6 +141,20 @@ function App() {
     setEditing(c || { data_cadastro: today(), veiculos: [emptyVehicle()] });
     setModal("client");
   }
+  async function changeVehiclePhoto(v) {
+    try {
+      const p = await api.pickPhoto(v.id);
+      if (p) {
+        await refresh();
+        flash("Fotografia atualizada.");
+      }
+    } catch (e) {
+      flash(
+        e.message || "Não foi possível atualizar a fotografia.",
+        "error",
+      );
+    }
+  }
   const filteredClients = useMemo(
     () =>
       data.clients.filter((c) =>
@@ -210,6 +224,7 @@ function App() {
             }
             setPage={setPage}
             edit={editClient}
+            photo={changeVehiclePhoto}
             newService={(client) => {
               const currentClient =
                 client ||
@@ -250,13 +265,7 @@ function App() {
               setSelected(v);
               setPage("Detalhe");
             }}
-            photo={async (v) => {
-              const p = await api.pickPhoto(v.id);
-              if (p) {
-                await refresh();
-                flash("Fotografia atualizada.");
-              }
-            }}
+            photo={changeVehiclePhoto}
           />
         ) : page === "Detalhe" && selected ? (
           (() => {
@@ -276,13 +285,7 @@ function App() {
                   else setPage("Clientes");
                 }}
                 openClients={() => setPage("Clientes")}
-                photo={async (v) => {
-                  const p = await api.pickPhoto(v.id);
-                  if (p) {
-                    await refresh();
-                    flash("Fotografia atualizada.");
-                  }
-                }}
+                photo={changeVehiclePhoto}
                 newService={() => {
                   setEditing({
                     cliente_id: currentVehicle.cliente_id,
@@ -347,6 +350,8 @@ function App() {
         ) : page === "Configurações" ? (
           <SettingsPage
             settings={data.settings}
+            apiBaseUrl={getApiBaseUrl()}
+            remoteApi={isRemoteApi()}
             save={(p) => call("settings.save", p)}
             backup={async () => {
               try {

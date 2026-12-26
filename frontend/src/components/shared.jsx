@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Plus, ArrowLeft, Check, X, ClipboardList, Trash2 } from "lucide-react";
 const emptyVehicle = () => ({
   marca: "",
@@ -82,11 +82,27 @@ function Modal({ title, close, children }) {
 
 function Form({ type, value, clients, save, close }) {
   const [form, setForm] = useState(() => JSON.parse(JSON.stringify(value)));
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   useEffect(() => {
     const next = JSON.parse(JSON.stringify(value));
     if (!next.veiculos?.length) next.veiculos = [emptyVehicle()];
     setForm(next);
   }, [value]);
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await save(form);
+    } catch (err) {
+      console.error("Erro ao salvar formulário:", err);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const setVehicle = (i, k, v) =>
     setForm((f) => ({
@@ -98,11 +114,9 @@ function Form({ type, value, clients, save, close }) {
   );
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(form);
-      }}
+      onSubmit={handleSubmit}
       className="form-body"
+      aria-busy={saving}
     >
       {type === "client" ? (
         <>
@@ -425,11 +439,31 @@ function Form({ type, value, clients, save, close }) {
         </>
       )}
       <div className="form-actions">
-        <button type="button" className="secondary" onClick={close}>
+        <button
+          type="button"
+          className="secondary"
+          onClick={close}
+          disabled={saving}
+        >
           Cancelar
         </button>
-        <button className="primary">
-          <Check size={15} /> {type === "client" ? "Salvar cliente" : "Salvar"}
+        <button
+          type="submit"
+          className="primary"
+          disabled={saving}
+          aria-busy={saving}
+        >
+          {saving ? (
+            <>
+              <span className="btn-spinner" aria-hidden="true" />
+              Salvando...
+            </>
+          ) : (
+            <>
+              <Check size={15} />{" "}
+              {type === "client" ? "Salvar cliente" : "Salvar"}
+            </>
+          )}
         </button>
       </div>
     </form>
