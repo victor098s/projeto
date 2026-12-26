@@ -24,9 +24,9 @@ CREATE TABLE IF NOT EXISTS veiculos (
     quilometragem INTEGER DEFAULT 0,
     combustivel TEXT,
     imagem_path TEXT,
-    imagem_original_path TEXT,
+    imagem_dados BYTEA,
+    imagem_mime TEXT,
     imagem_origem TEXT DEFAULT 'padrao',
-    imagem_url_origem TEXT,
     principal BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
@@ -197,3 +197,8 @@ CREATE INDEX IF NOT EXISTS idx_notas_servico_status
 
 CREATE INDEX IF NOT EXISTS idx_notas_servico_placa
     ON notas_servico(veiculo_placa_snapshot);
+
+
+ALTER TABLE veiculos
+    ADD COLUMN IF NOT EXISTS imagem_dados BYTEA,
+    ADD COLUMN IF NOT EXISTS imagem_mime TEXT;

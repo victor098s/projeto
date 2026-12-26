@@ -12,8 +12,7 @@ CREATE TABLE IF NOT EXISTS veiculos (
   marca TEXT NOT NULL, modelo TEXT NOT NULL, ano_fabricacao INTEGER, ano_modelo INTEGER,
   placa TEXT NOT NULL UNIQUE, cor TEXT, quilometragem INTEGER DEFAULT 0, combustivel TEXT,
   imagem_path TEXT, imagem_dados BYTEA, imagem_mime TEXT,
-  imagem_original_path TEXT, imagem_origem TEXT DEFAULT 'padrao',
-  imagem_url_origem TEXT, principal BOOLEAN DEFAULT FALSE,
+  imagem_origem TEXT DEFAULT 'padrao', principal BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS agendamentos (
