@@ -1,0 +1,11 @@
+.git
+node_modules
+**/node_modules
+.env
+**/.env
+backend/.env
+backend/storage/backups
+backend/storage/documentos
+backend/storage/imagens
+frontend
+release

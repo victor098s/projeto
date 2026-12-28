@@ -1556,7 +1556,15 @@ function CalendarPage({
     </>
   );
 }
-function SettingsPage({ settings, save, backup, restore, apiBaseUrl, remoteApi }) {
+function SettingsPage({
+  settings,
+  save,
+  backup,
+  restore,
+  apiBaseUrl,
+  remoteApi,
+  backupInProgress = false,
+}) {
   return (
     <>
       <Header
@@ -1646,13 +1654,31 @@ function SettingsPage({ settings, save, backup, restore, apiBaseUrl, remoteApi }
         </small>
         <Info label="URL da API" value={apiBaseUrl} />
         {remoteApi ? (
-          <small>
-            O backup e a restauração locais ficam indisponíveis com a API
-            remota. Use os backups do provedor do banco (Neon/Render).
-          </small>
+          <>
+            <small>
+              O backup remoto será salvo no computador. A restauração remota
+              ainda não está disponível.
+            </small>
+            <div>
+              <button
+                className="secondary"
+                onClick={backup}
+                disabled={backupInProgress}
+              >
+                <Download size={15} />
+                {backupInProgress
+                  ? "Gerando e salvando..."
+                  : "Criar backup remoto"}
+              </button>
+            </div>
+          </>
         ) : (
           <div>
-            <button className="secondary" onClick={backup}>
+            <button
+              className="secondary"
+              onClick={backup}
+              disabled={backupInProgress}
+            >
               <Download size={15} /> Criar backup
             </button>
             <button className="secondary" onClick={restore}>

@@ -50,18 +50,10 @@ export function createRemotePdf(api) {
       "Selecione ao menos uma nota de serviço para gerar o PDF.",
     );
 
-    if (mode === "a4-double") {
+    if (mode === "a4" || mode === "a4-double") {
       const first = notes[0];
-      const second = notes[1] || first;
-      const buffer = await pdfService.generateA4DoubleBuffer(
-        first,
-        second,
-        settings,
-      );
-      const filename =
-        notes[1] && notes[1].id_nota !== first.id_nota
-          ? `${first.numero_nota}_${second.numero_nota}_A4.pdf`
-          : `${first.numero_nota}_2x_A4.pdf`;
+      const buffer = await pdfService.generateA4Buffer(first, settings);
+      const filename = `${first.numero_nota}_A4.pdf`;
       return { buffer, filename, notes };
     }
 

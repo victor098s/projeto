@@ -45,7 +45,8 @@ export function registerRoutes(
   });
 
   ipcMain.handle("oficina:pdf-print", async (event, payload = {}) => {
-    const mode = payload.mode === "a4-double" ? "a4-double" : "a5";
+    const mode =
+      payload.mode === "a4" || payload.mode === "a4-double" ? "a4" : "a5";
     const { html } = await pdf.buildPrintHtml({
       mode,
       ids: payload.ids,
@@ -71,7 +72,7 @@ export function registerRoutes(
       const printOptions = {
         silent: false,
         printBackground: true,
-        pageSize: mode === "a4-double" ? "A4" : "A5",
+        pageSize: mode === "a4" ? "A4" : "A5",
         ...(payload.deviceName ? { deviceName: payload.deviceName } : {}),
       };
 

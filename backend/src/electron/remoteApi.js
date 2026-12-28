@@ -1,3 +1,7 @@
+import fs from "node:fs/promises";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
 export const DEFAULT_API_URL = "https://projeto-p2qj.onrender.com";
 
 export function normalizeBaseUrl(value) {
@@ -50,10 +54,58 @@ export function createRemoteApi({ baseUrl, token } = {}) {
     return body.data;
   }
 
+  async function downloadBackup(filePath) {
+    let response;
+    try {
+      response = await fetch(`${base}/api/backup`, {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+      });
+    } catch {
+      throw new Error(
+        `Não foi possível conectar à API (${base}) para baixar o backup.`,
+      );
+    }
+
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      if (response.status === 401) {
+        throw new Error(
+          "Não autorizado. Configure API_AUTH_TOKEN em backend/.env com o mesmo valor configurado no Render.",
+        );
+      }
+      throw new Error(body?.error || `Erro ao gerar backup (${response.status}).`);
+    }
+    if (!response.body) {
+      throw new Error("A API não retornou o arquivo de backup.");
+    }
+
+    let fileOpened = false;
+    try {
+      const file = await fs.open(filePath, "w");
+      fileOpened = true;
+      await pipeline(
+        Readable.fromWeb(response.body),
+        file.createWriteStream({ autoClose: true }),
+      );
+      const stat = await fs.stat(filePath);
+      return { filePath, size: stat.size };
+    } catch (error) {
+      if (fileOpened) {
+        await fs.unlink(filePath).catch((cleanupError) => {
+          if (cleanupError.code !== "ENOENT") throw cleanupError;
+        });
+      }
+      throw new Error(
+        `Falha ao receber ou salvar o backup: ${error.message}`,
+      );
+    }
+  }
+
   return {
     baseUrl: base,
     token: authToken,
     isRemote: isRemoteUrl(base),
     invoke,
+    downloadBackup,
   };
 }

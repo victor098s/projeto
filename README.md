@@ -14,7 +14,13 @@ Aplicativo desktop de gestão automotiva para Windows, com JavaScript, React + V
 
 Por padrão o app usa o backend no **Render** com o banco no **Neon**, o mesmo do app mobile. Sem `API_AUTH_TOKEN` válido a API responde `401 Não autorizado`.
 
-Com a API remota, backup/restauração locais ficam indisponíveis (use os backups do provedor do banco). As fotos são enviadas pela ação `vehicle.setPhoto`, e os PDFs/impressões são gerados no Electron a partir dos dados da API.
+Com a API remota, o botão **Criar backup remoto** solicita um dump PostgreSQL Custom (`.dump`) autenticado e transmite o arquivo para o destino escolhido no computador. A restauração remota permanece indisponível; restauração local continua restrita a um backend local. As fotos são enviadas pela ação `vehicle.setPhoto`, e os PDFs/impressões são gerados no Electron a partir dos dados da API.
+
+### Deploy do backend no Render com backup
+
+O repositório inclui um `Dockerfile` para o serviço de API. Configure o serviço do Render para usar **Docker** com o Dockerfile da raiz (`./Dockerfile`); a imagem instala `pg_dump` 17, independentemente do que exista no runtime Node nativo do Render. Configure `DATABASE_URL` com a URL **direta** do PostgreSQL Neon (não a URL pooled), `API_AUTH_TOKEN` e as demais variáveis de produção habituais. `pg_dump` usa SSL obrigatório e a rota verifica em cada solicitação que a versão do cliente não é anterior à versão do servidor.
+
+O arquivo do backup é transmitido em fluxo: não é gravado em diretório temporário ou persistente no Render. Se a Neon atualizar o servidor para uma versão principal superior à do cliente 17, atualize `postgresql-client-17` no Dockerfile antes do deploy.
 
 Para voltar a usar um backend/PostgreSQL local, rode `npm run server` e defina `OFICINA_API_URL=http://127.0.0.1:3333` em `backend/.env`; nesse modo backups e restaurações SQL locais continuam disponíveis e requerem `pg_dump` e `psql` no PATH.
 

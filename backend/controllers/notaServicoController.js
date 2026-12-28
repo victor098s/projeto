@@ -55,15 +55,11 @@ export const notaServicoController = {
 
     const settings = await notaServicoModel.getOficinaSettings();
 
-    if (mode === "a4-double") {
+    if (mode === "a4" || mode === "a4-double") {
       const first = notes[0];
-      const second = notes[1] || first;
-      const buffer = await pdfService.generateA4DoubleBuffer(first, second, settings);
-      await notaServicoModel.logPdfGeneration(first.id_nota, "A4-2-notas");
-      const filename =
-        notes[1] && notes[1].id_nota !== first.id_nota
-          ? `${first.numero_nota}_${second.numero_nota}_A4.pdf`
-          : `${first.numero_nota}_2x_A4.pdf`;
+      const buffer = await pdfService.generateA4Buffer(first, settings);
+      await notaServicoModel.logPdfGeneration(first.id_nota, "A4");
+      const filename = `${first.numero_nota}_A4.pdf`;
       return { buffer, filename, notes };
     }
 
@@ -169,7 +165,10 @@ export const notaServicoController = {
 
   async httpPdf(req, res, next) {
     try {
-      const mode = req.query.mode === "a4-double" ? "a4-double" : "a5";
+      const mode =
+        req.query.mode === "a4" || req.query.mode === "a4-double"
+          ? "a4"
+          : "a5";
       const secondId = req.query.secondId ? Number(req.query.secondId) : null;
       const ids = [Number(req.params.id), ...(secondId ? [secondId] : [])];
       const { buffer, filename } = await notaServicoController.generatePdfBuffer({

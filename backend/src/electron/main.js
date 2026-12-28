@@ -130,10 +130,29 @@ app
 
     ipcMain.handle("oficina:backup", async () => {
       if (api.isRemote) {
-        throw new Error(
-          `Backup local indisponível: o aplicativo está conectado à API remota (${api.baseUrl}). Use os backups do provedor do banco (Neon/Render).`,
-        );
+        const { canceled, filePath } = await dialog.showSaveDialog({
+          title: "Salvar backup PostgreSQL",
+          defaultPath: path.join(
+            app.getPath("documents"),
+            `oficina-backup-${new Date().toISOString().slice(0, 10)}.dump`,
+          ),
+          filters: [{ name: "Backup PostgreSQL Custom", extensions: ["dump"] }],
+        });
+        if (canceled || !filePath) return null;
+
+        const outputPath =
+          path.extname(filePath).toLowerCase() === ".dump"
+            ? filePath
+            : `${filePath}.dump`;
+        const result = await api.downloadBackup(outputPath);
+        const stat = fs.statSync(outputPath);
+        if (!stat.isFile() || stat.size === 0) {
+          if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+          throw new Error("O backup recebido está vazio ou não é um arquivo válido.");
+        }
+        return { filePath: result.filePath, size: stat.size };
       }
+
       const { filePath, canceled } = await dialog.showSaveDialog({
         defaultPath: path.join(
           root,

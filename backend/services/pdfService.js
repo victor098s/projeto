@@ -204,15 +204,21 @@ function drawKeyValueRow(doc, pairs, x, y, width) {
   return maxBottom + 6;
 }
 
-function drawA5Note(doc, nota, settings = {}) {
+function drawServiceNote(
+  doc,
+  nota,
+  settings = {},
+  pageWidth = A5_WIDTH,
+  pageHeight = A5_HEIGHT,
+) {
   // Keep a small printable margin while aligning the note close to the page top.
   const margin = 2;
-  const usableWidth = A5_WIDTH - margin * 2;
-  const maxY = A5_HEIGHT - margin;
+  const usableWidth = pageWidth - margin * 2;
+  const maxY = pageHeight - margin;
 
-  const addA5Page = (isContinuation = false) => {
-    doc.addPage({ size: [A5_WIDTH, A5_HEIGHT], margin: 0 });
-    doc.rect(0, 0, A5_WIDTH, A5_HEIGHT).fill(COLORS.white);
+  const addPage = (isContinuation = false) => {
+    doc.addPage({ size: [pageWidth, pageHeight], margin: 0 });
+    doc.rect(0, 0, pageWidth, pageHeight).fill(COLORS.white);
     return drawHeaderA5(
       doc,
       nota,
@@ -223,11 +229,11 @@ function drawA5Note(doc, nota, settings = {}) {
     );
   };
 
-  let y = addA5Page(false);
+  let y = addPage(false);
 
   const ensureSpace = (neededHeight) => {
     if (y + neededHeight > maxY) {
-      y = addA5Page(true);
+      y = addPage(true);
     }
   };
 
@@ -404,7 +410,7 @@ function drawA5Note(doc, nota, settings = {}) {
   // RODAPÉ
   const footerHeight = 70;
   if (y + footerHeight > maxY) {
-    y = addA5Page(true);
+    y = addPage(true);
   } else {
     y = Math.max(y + 4, maxY - footerHeight);
   }
@@ -813,7 +819,7 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
-function renderPrintSectionHtml(nota, settings = {}, isHalfA4 = false) {
+function renderPrintSectionHtml(nota, settings = {}, layout = "a5") {
   const officeName = escapeHtml(settings.nome_oficina || "OFICINA JR");
   const subParts = [settings.cidade, settings.horario].filter(Boolean);
   const subTitle = escapeHtml(
@@ -821,7 +827,7 @@ function renderPrintSectionHtml(nota, settings = {}, isHalfA4 = false) {
   );
 
   return `
-    <article class="note-sheet ${isHalfA4 ? "half-a4" : "a5-sheet"}">
+    <article class="note-sheet ${layout === "a4" ? "a4-sheet" : "a5-sheet"}">
       <header class="note-header">
         <div class="brand-box">
           ${
@@ -838,7 +844,7 @@ function renderPrintSectionHtml(nota, settings = {}, isHalfA4 = false) {
         </div>
       </header>
 
-      <div class="${isHalfA4 ? "two-col" : "stack-col"}">
+      <div class="stack-col">
         <section class="box">
           <div class="box-title">DADOS DO CLIENTE</div>
           <div class="kv-grid">
@@ -909,48 +915,19 @@ function renderPrintSectionHtml(nota, settings = {}, isHalfA4 = false) {
 export const pdfService = {
   async generateA5Buffer(nota, settings = {}) {
     return collectPdfBuffer((doc) => {
-      drawA5Note(doc, nota, settings);
+      drawServiceNote(doc, nota, settings);
     });
   },
 
-  async generateA4DoubleBuffer(nota1, nota2 = nota1, settings = {}) {
+  async generateA4Buffer(nota, settings = {}) {
     return collectPdfBuffer((doc) => {
-      doc.addPage({ size: [A4_WIDTH, A4_HEIGHT], margin: 0 });
-      doc.rect(0, 0, A4_WIDTH, A4_HEIGHT).fill(COLORS.white);
-
-      drawHalfA4Note(doc, nota1, settings, 0);
-
-      // Dashed cut line dividing A4 sheet in half (148.5mm)
-      const cutY = A4_HEIGHT / 2;
-      doc
-        .save()
-        .moveTo(16, cutY)
-        .lineTo(A4_WIDTH - 16, cutY)
-        .lineWidth(0.75)
-        .dash(5, { space: 4 })
-        .strokeColor("#94A3B8")
-        .stroke()
-        .undash()
-        .restore();
-
-      doc.rect(A4_WIDTH / 2 - 44, cutY - 6, 88, 12).fill(COLORS.white);
-      doc
-        .font("Helvetica")
-        .fontSize(6.2)
-        .fillColor(COLORS.muted)
-        .text("RECORTAR AQUI", A4_WIDTH / 2 - 44, cutY - 3, {
-          width: 88,
-          align: "center",
-        });
-
-      drawHalfA4Note(doc, nota2 || nota1, settings, cutY);
+      drawServiceNote(doc, nota, settings, A4_WIDTH, A4_HEIGHT);
     });
   },
 
   buildPrintHtml({ mode = "a5", notes = [], settings = {} }) {
-    const isA4Double = mode === "a4-double";
+    const isA4 = mode === "a4" || mode === "a4-double";
     const first = notes[0];
-    const second = notes[1] || first;
 
     return `<!doctype html>
 <html lang="pt-BR">
@@ -959,7 +936,7 @@ export const pdfService = {
 <title>${escapeHtml(first?.numero_nota || "Relatório de Serviço")} — Oficina JR</title>
 <style>
   @page {
-    size: ${isA4Double ? "A4 portrait" : "A5 portrait"};
+    size: ${isA4 ? "A4 portrait" : "A5 portrait"};
     margin: 0mm;
   }
   * { box-sizing: border-box; }
@@ -972,48 +949,24 @@ export const pdfService = {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .a4-container {
-    width: 210mm;
-    height: 297mm;
-    display: flex;
-    flex-direction: column;
-  }
-  .half-slot {
-    height: 148.5mm;
-    padding: 5.5mm 8mm;
-    overflow: hidden;
-  }
-  .cut-line {
-    border-top: 1px dashed #94a3b8;
-    position: relative;
-    height: 0;
-  }
-  .cut-line span {
-    position: absolute;
-    left: 50%;
-    top: -6px;
-    transform: translateX(-50%);
-    background: #fff;
-    padding: 0 6px;
-    font-size: 7pt;
-    color: #64748b;
-  }
   .note-sheet {
     display: flex;
     flex-direction: column;
-    gap: ${isA4Double ? "5px" : "8px"};
+    gap: ${isA4 ? "12px" : "8px"};
   }
-  .half-slot > .note-sheet {
-  position: relative;
-  top: -8mm;
-  } 
-  
   .a5-sheet {
     width: 148mm;
     height: 210mm;
     padding: 2mm 8mm 8mm;
     justify-content: space-between;
     gap: 6px;
+    page-break-inside: avoid;
+  }
+  .a4-sheet {
+    width: 210mm;
+    height: 297mm;
+    padding: 12mm 14mm;
+    justify-content: space-between;
     page-break-inside: avoid;
   }
   .note-header {
@@ -1025,32 +978,32 @@ export const pdfService = {
   }
   .brand-box { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .brand-logo {
-    height: ${isA4Double ? "23px" : "70px"};
+    height: ${isA4 ? "90px" : "70px"};
     width: auto;
     display: block;
     object-fit: contain;
   }
   .brand-box strong { display: block; font-size: 11pt; }
-  .brand-box small { display: block; font-size: ${isA4Double ? "7pt" : "9pt"}; color: #475569; }
-  .meta-box { text-align: right; font-size: ${isA4Double ? "8pt" : "10pt"}; }
-  .doc-title { font-weight: 800; color: #1e3a8a; font-size: ${isA4Double ? "9pt" : "12pt"}; }
-  .meta-box small { color: #475569; font-size: ${isA4Double ? "7pt" : "9pt"}; }
-  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .stack-col { display: grid; gap: ${isA4Double ? "7px" : "12px"}; }
+  .brand-box small { display: block; font-size: ${isA4 ? "10pt" : "9pt"}; color: #475569; }
+  .meta-box { text-align: right; font-size: ${isA4 ? "12pt" : "10pt"}; }
+  .doc-title { font-weight: 800; color: #1e3a8a; font-size: ${isA4 ? "16pt" : "12pt"}; }
+  .meta-box small { color: #475569; font-size: ${isA4 ? "10pt" : "9pt"}; }
+  .stack-col { display: grid; gap: ${isA4 ? "14px" : "12px"}; }
   .box {
     border: 1px solid #cbd5e1;
     border-radius: 4px;
-    padding: ${isA4Double ? "5px 7px" : "10px 12px"};
+    padding: ${isA4 ? "14px 16px" : "10px 12px"};
   }
   .a5-sheet .service-details { min-height: 42mm; }
+  .a4-sheet .service-details { min-height: 85mm; }
   .box-title {
-    font-size: ${isA4Double ? "7pt" : "9pt"};
+    font-size: ${isA4 ? "11pt" : "9pt"};
     font-weight: 700;
     color: #1e3a8a;
     background: #eff6ff;
     border-left: 3px solid #1d4ed8;
-    padding: ${isA4Double ? "2px 6px" : "5px 8px"};
-    margin-bottom: ${isA4Double ? "5px" : "8px"};
+    padding: ${isA4 ? "8px 10px" : "5px 8px"};
+    margin-bottom: ${isA4 ? "10px" : "8px"};
   }
   .kv-grid {
     display: grid;
@@ -1059,61 +1012,53 @@ export const pdfService = {
   }
   .kv-grid label, .srv-block label {
     display: block;
-    font-size: ${isA4Double ? "6.5pt" : "8pt"};
+    font-size: ${isA4 ? "10pt" : "8pt"};
     font-weight: 700;
     color: #475569;
     text-transform: uppercase;
   }
-  .kv-grid span { font-size: ${isA4Double ? "8pt" : "11pt"}; color: #0f172a; }
-  .srv-block { margin-bottom: ${isA4Double ? "4px" : "8px"}; }
+  .kv-grid span { font-size: ${isA4 ? "13pt" : "11pt"}; color: #0f172a; }
+  .srv-block { margin-bottom: ${isA4 ? "10px" : "8px"}; }
   .srv-block:last-child { margin-bottom: 0; }
   .srv-block p {
     margin: 2px 0 0;
-    font-size: ${isA4Double ? "7.6pt" : "11pt"};
+    font-size: ${isA4 ? "13pt" : "11pt"};
     white-space: pre-wrap;
     word-break: break-word;
   }
-  .fin-grid { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: ${isA4Double ? "6px" : "8px"}; }
+  .fin-grid { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: ${isA4 ? "10px" : "8px"}; }
   .fin-card {
-    border: 1px solid #cbd5e1; border-radius: 5px; padding: ${isA4Double ? "5px 7px" : "9px 10px"};
+    border: 1px solid #cbd5e1; border-radius: 5px; padding: ${isA4 ? "12px 14px" : "9px 10px"};
   }
   .fin-card.total { background: #eff6ff; border-color: #1d4ed8; }
-  .fin-card label { display: block; font-size: ${isA4Double ? "6.5pt" : "8pt"}; font-weight: 700; color: #475569; }
+  .fin-card label { display: block; font-size: ${isA4 ? "10pt" : "8pt"}; font-weight: 700; color: #475569; }
   .fin-card.total label { color: #1e3a8a; }
-  .fin-card strong { font-size: ${isA4Double ? "9pt" : "11.5pt"}; color: #0f172a; }
-  .fin-card.total strong { font-size: ${isA4Double ? "10pt" : "14pt"}; }
+  .fin-card strong { font-size: ${isA4 ? "14pt" : "11.5pt"}; color: #0f172a; }
+  .fin-card.total strong { font-size: ${isA4 ? "18pt" : "14pt"}; }
   .note-footer {
-    margin-top: ${isA4Double ? "4px" : "auto"};
+    margin-top: auto;
     border-top: 1px solid #e2e8f0;
-    padding-top: ${isA4Double ? "5px" : "9px"};
-    font-size: ${isA4Double ? "7pt" : "9pt"};
+    padding-top: ${isA4 ? "12px" : "9px"};
+    font-size: ${isA4 ? "11pt" : "9pt"};
   }
   .footer-meta { display: flex; justify-content: space-between; color: #475569; }
   .signatures {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 24px;
-    margin-top: ${isA4Double ? "22px" : "30px"};
+    margin-top: ${isA4 ? "40px" : "30px"};
   }
   .signatures div {
     border-top: 1px solid #64748b;
     padding-top: 3px;
     text-align: center;
     color: #475569;
-    font-size: ${isA4Double ? "6.8pt" : "8.5pt"};
+    font-size: ${isA4 ? "10pt" : "8.5pt"};
   }
 </style>
 </head>
 <body>
-${
-  isA4Double
-    ? `<div class="a4-container">
-         <div class="half-slot">${renderPrintSectionHtml(first, settings, true)}</div>
-         <div class="cut-line"><span>RECORTAR AQUI</span></div>
-         <div class="half-slot">${renderPrintSectionHtml(second, settings, true)}</div>
-       </div>`
-    : renderPrintSectionHtml(first, settings, false)
-}
+${renderPrintSectionHtml(first, settings, isA4 ? "a4" : "a5")}
 </body>
 </html>`;
   },

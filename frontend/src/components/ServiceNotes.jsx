@@ -18,7 +18,6 @@ import {
   Archive,
   X,
   Filter,
-  Copy,
   RefreshCw,
 } from "lucide-react";
 import { Header, Stat, Modal, Empty } from "./shared.jsx";
@@ -1235,7 +1234,7 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
   );
 }
 
-function PaperReportPreview({ nota, settings, compact = false }) {
+function PaperReportPreview({ nota, settings, fullPage = false }) {
   const subtitle = [settings?.cidade, settings?.horario]
     .filter(Boolean)
     .join(" | ");
@@ -1249,7 +1248,7 @@ function PaperReportPreview({ nota, settings, compact = false }) {
       : nota.veiculo_ano_modelo || nota.veiculo_ano_fabricacao || "—";
 
   return (
-    <div className={`paper-sheet ${compact ? "compact" : ""}`}>
+    <div className={`paper-sheet ${fullPage ? "full-page" : ""}`}>
       <div className="paper-header">
         <div className="paper-brand">
           <img src={logoOficina} alt="Oficina JR" className="paper-logo" />
@@ -1262,7 +1261,7 @@ function PaperReportPreview({ nota, settings, compact = false }) {
         </div>
       </div>
 
-      <div className={compact ? "paper-two-col" : "paper-stack"}>
+      <div className="paper-stack">
         <div className="paper-box">
           <div className="paper-box-title">DADOS DO CLIENTE</div>
           <div className="paper-kv">
@@ -1362,18 +1361,12 @@ function PaperReportPreview({ nota, settings, compact = false }) {
 
 function NotaPreviewModal({
   nota,
-  allNotes,
   settings,
   initialMode = "a5",
   close,
   flash,
 }) {
   const [mode, setMode] = useState(initialMode);
-  const [doubleType, setDoubleType] = useState("copy"); // copy | different
-  const [secondNoteId, setSecondNoteId] = useState(() => {
-    const other = allNotes.find((n) => n.id_nota !== nota.id_nota);
-    return other ? String(other.id_nota) : String(nota.id_nota);
-  });
   const [printers, setPrinters] = useState([]);
   const [selectedPrinter, setSelectedPrinter] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1390,19 +1383,9 @@ function NotaPreviewModal({
       .catch(() => {});
   }, []);
 
-  const secondNota = useMemo(() => {
-    if (doubleType === "copy") return nota;
-    return (
-      allNotes.find((n) => String(n.id_nota) === String(secondNoteId)) || nota
-    );
-  }, [doubleType, secondNoteId, allNotes, nota]);
-
   const ids = useMemo(
-    () =>
-      mode === "a4-double"
-        ? [nota.id_nota, secondNota.id_nota]
-        : [nota.id_nota],
-    [mode, nota.id_nota, secondNota.id_nota],
+    () => [nota.id_nota],
+    [nota.id_nota],
   );
 
   async function handlePreviewPdf() {
@@ -1472,39 +1455,12 @@ function NotaPreviewModal({
             </button>
             <button
               type="button"
-              className={mode === "a4-double" ? "on" : ""}
-              onClick={() => setMode("a4-double")}
+              className={mode === "a4" ? "on" : ""}
+              onClick={() => setMode("a4")}
             >
-              <Copy size={13} /> Opção B · 2 notas em Folha A4
+              Opção B · Folha A4 (1 nota)
             </button>
           </div>
-
-          {mode === "a4-double" && (
-            <div className="double-options">
-              <select
-                value={doubleType}
-                onChange={(e) => setDoubleType(e.target.value)}
-              >
-                <option value="copy">2 cópias da mesma nota</option>
-                <option value="different" disabled={allNotes.length < 2}>
-                  2 notas diferentes
-                </option>
-              </select>
-              {doubleType === "different" && (
-                <select
-                  value={secondNoteId}
-                  onChange={(e) => setSecondNoteId(e.target.value)}
-                >
-                  {allNotes.map((n) => (
-                    <option key={n.id_nota} value={n.id_nota}>
-                      {n.numero_nota} — {n.cliente_nome} (
-                      {n.veiculo_placa || "S/ placa"})
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
 
           {printers.length > 0 && (
             <select
@@ -1529,23 +1485,7 @@ function NotaPreviewModal({
             </div>
           ) : (
             <div className="preview-a4-frame">
-              <div className="preview-half-slot">
-                <PaperReportPreview
-                  nota={nota}
-                  settings={settings}
-                  compact
-                />
-              </div>
-              <div className="preview-cut-line">
-                <span>✂ Recortar Aqui</span>
-              </div>
-              <div className="preview-half-slot">
-                <PaperReportPreview
-                  nota={secondNota}
-                  settings={settings}
-                  compact
-                />
-              </div>
+              <PaperReportPreview nota={nota} settings={settings} fullPage />
             </div>
           )}
         </div>
@@ -1577,7 +1517,7 @@ function NotaPreviewModal({
             disabled={busy}
           >
             <Printer size={14} /> Imprimir (
-            {mode === "a5" ? "A5" : "A4 · 2 notas"})
+            {mode === "a5" ? "A5" : "A4"})
           </button>
         </div>
       </section>
@@ -1881,10 +1821,10 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
               type="button"
               className="secondary"
               onClick={() =>
-                setPreviewState({ nota: notes[0], mode: "a4-double" })
+                setPreviewState({ nota: notes[0], mode: "a4" })
               }
             >
-              <Copy size={14} /> Imprimir 2 notas em A4
+              <Printer size={14} /> Imprimir nota em A4
             </button>
           )}
           <button
@@ -1995,9 +1935,9 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
                     </button>
                     <button
                       type="button"
-                      title="Imprimir (A5 ou 2 em A4)"
+                      title="Imprimir nota em A4"
                       onClick={() =>
-                        setPreviewState({ nota: n, mode: "a4-double" })
+                        setPreviewState({ nota: n, mode: "a4" })
                       }
                     >
                       <Printer />
@@ -2056,7 +1996,6 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
       {previewState && (
         <NotaPreviewModal
           nota={previewState.nota}
-          allNotes={notes}
           settings={settings}
           initialMode={previewState.mode}
           close={() => setPreviewState(null)}

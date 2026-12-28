@@ -78,6 +78,7 @@ function App() {
     [editing, setEditing] = useState(null),
     [notice, setNotice] = useState(""),
     [noticeType, setNoticeType] = useState("success"),
+    [backupInProgress, setBackupInProgress] = useState(false),
     [kanban, setKanban] = useState(false),
     [calendarDate, setCalendarDate] = useState(new Date()),
     [view, setView] = useState("Semana");
@@ -354,11 +355,28 @@ function App() {
             remoteApi={isRemoteApi()}
             save={(p) => call("settings.save", p)}
             backup={async () => {
+              setBackupInProgress(true);
+              flash("Gerando e salvando backup...");
               try {
-                const f = await api.backup();
-                if (f) flash(`Backup salvo em: ${f}`);
+                const result = await api.backup();
+                if (!result) {
+                  setNotice("");
+                  return;
+                }
+                const filePath =
+                  typeof result === "string" ? result : result.filePath;
+                const size =
+                  typeof result === "string"
+                    ? ""
+                    : ` (${(result.size / (1024 * 1024)).toFixed(2)} MB)`;
+                flash(`Backup concluído: ${filePath}${size}`);
               } catch (e) {
-                flash(e.message || "Não foi possível salvar o backup.", "error");
+                flash(
+                  e.message || "Falha ao gerar backup.",
+                  "error",
+                );
+              } finally {
+                setBackupInProgress(false);
               }
             }}
             restore={async () => {
@@ -378,6 +396,7 @@ function App() {
                 flash(e.message || "Não foi possível restaurar o backup.", "error");
               }
             }}
+            backupInProgress={backupInProgress}
           />
         ) : (
           <Dashboard
