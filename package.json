@@ -46,10 +46,12 @@
     "files": [
       "backend/**/*",
       "frontend/dist/**/*",
+      "frontend/src/assets/icon_app.png",
       "package.json"
     ],
     "win": {
       "target": "nsis",
+      "icon": "backend/assets/icon_app.ico",
       "artifactName": "Oficina-JR-Setup-${version}.${ext}"
     },
     "nsis": {

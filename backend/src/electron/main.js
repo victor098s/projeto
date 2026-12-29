@@ -34,7 +34,7 @@ function createWindow() {
     backgroundColor: "#111318",
     title: "Oficina JR",
     autoHideMenuBar: true,
-    icon: path.join(here, "../../assets/app-icon.png"),
+    icon: path.join(here, "../../../frontend/src/assets/icon_app.png"),
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
