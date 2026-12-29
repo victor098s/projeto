@@ -2267,6 +2267,18 @@ tr:hover td {
   font-size: 8px;
   color: #475569;
 }
+.paper-office-details {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.paper-office-details small {
+  font-size: 8px;
+  line-height: 1.2;
+}
+.paper-sheet.full-page .paper-office-details small {
+  font-size: 10px;
+}
 .paper-meta {
   text-align: right;
 }

@@ -11,6 +11,11 @@ const LOGO_BUFFER = fs.existsSync(LOGO_PATH)
 const LOGO_DATA_URL = LOGO_BUFFER
   ? `data:image/png;base64,${LOGO_BUFFER.toString("base64")}`
   : "";
+const OFFICE_ADDRESS =
+  "Av. Pres. Castelo Branco, 1604 / Esquina com Rua São Tiago";
+const OFFICE_LOCATION = "Jd. São Matheus - Vinhedo - SP";
+const OFFICE_PHONE = "19 99746-3282";
+const OFFICE_INSTAGRAM = "oficina_j.r";
 
 const MM = 72 / 25.4; // 1 mm in PDF points (~2.83465)
 const A5_WIDTH = Math.round(148 * MM * 100) / 100; // 419.53 pt
@@ -95,7 +100,7 @@ function drawHeaderA5(
 
   // Logo Oficina JR + subtítulo opcional das configurações
   const officeName = settings.nome_oficina || "OFICINA JR";
-  const subtitleParts = [settings.cidade, settings.horario].filter(Boolean);
+  const subtitleParts = [settings.cidade].filter(Boolean);
 
   if (LOGO_BUFFER) {
     doc.image(LOGO_BUFFER, margin, startY, { height: 52.5 });
@@ -131,6 +136,19 @@ function drawHeaderA5(
       );
   }
 
+  doc
+    .font("Helvetica")
+    .fontSize(8.5)
+    .fillColor(COLORS.muted)
+    .text(OFFICE_ADDRESS, margin, startY + 67, { width: 270 });
+  doc.text(OFFICE_LOCATION, margin, startY + 78, { width: 270 });
+  doc.text(
+    `Telefone: ${OFFICE_PHONE}  |  Instagram: ${OFFICE_INSTAGRAM}`,
+    margin,
+    startY + 89,
+    { width: 270 },
+  );
+
   // Right-aligned Note Metadata
   const rightX = margin + usableWidth - 138;
   doc
@@ -160,7 +178,7 @@ function drawHeaderA5(
       align: "right",
     });
 
-  const lineY = startY + 66;
+  const lineY = startY + 103;
   doc
     .moveTo(margin, lineY)
     .lineTo(margin + usableWidth, lineY)
@@ -488,7 +506,7 @@ function drawHalfA4Note(doc, nota, settings = {}, topOffset = 0) {
 
   // Compact Header for 210mm x 148.5mm horizontal half-sheet
   const officeName = settings.nome_oficina || "OFICINA JR";
-  const subtitleParts = [settings.cidade, settings.horario].filter(Boolean);
+  const subtitleParts = [settings.cidade].filter(Boolean);
 
   if (LOGO_BUFFER) {
     doc.image(LOGO_BUFFER, padX, y, { height: 21 });
@@ -821,7 +839,7 @@ function escapeHtml(text) {
 
 function renderPrintSectionHtml(nota, settings = {}, layout = "a5") {
   const officeName = escapeHtml(settings.nome_oficina || "OFICINA JR");
-  const subParts = [settings.cidade, settings.horario].filter(Boolean);
+  const subParts = [settings.cidade].filter(Boolean);
   const subTitle = escapeHtml(
     subParts.length ? subParts.join(" | ") : "Gestão Automotiva",
   );
@@ -836,6 +854,11 @@ function renderPrintSectionHtml(nota, settings = {}, layout = "a5") {
               : `<strong>${officeName.toUpperCase()}</strong>`
           }
           <small>${subTitle}</small>
+          <div class="office-details">
+            <small>${escapeHtml(OFFICE_ADDRESS)}</small>
+            <small>${escapeHtml(OFFICE_LOCATION)}</small>
+            <small>Telefone: ${escapeHtml(OFFICE_PHONE)} | Instagram: ${escapeHtml(OFFICE_INSTAGRAM)}</small>
+          </div>
         </div>
         <div class="meta-box">
           <div class="doc-title">RELATÓRIO DE SERVIÇO</div>
@@ -977,6 +1000,8 @@ export const pdfService = {
     border-bottom: 1.5px solid #1d4ed8;
   }
   .brand-box { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .office-details { display: flex; flex-direction: column; gap: 1px; }
+  .office-details small { font-size: ${isA4 ? "9pt" : "8pt"}; line-height: 1.15; color: #475569; }
   .brand-logo {
     height: ${isA4 ? "90px" : "70px"};
     width: auto;

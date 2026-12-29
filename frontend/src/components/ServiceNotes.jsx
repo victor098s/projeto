@@ -1235,7 +1235,7 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
 }
 
 function PaperReportPreview({ nota, settings, fullPage = false }) {
-  const subtitle = [settings?.cidade, settings?.horario]
+  const subtitle = [settings?.cidade]
     .filter(Boolean)
     .join(" | ");
   const vehicleName =
@@ -1253,6 +1253,11 @@ function PaperReportPreview({ nota, settings, fullPage = false }) {
         <div className="paper-brand">
           <img src={logoOficina} alt="Oficina JR" className="paper-logo" />
           <small>{subtitle || "Gestão Automotiva"}</small>
+          <div className="paper-office-details">
+            <small>Av. Pres. Castelo Branco, 1604 / Esquina com Rua São Tiago</small>
+            <small>Jd. São Matheus - Vinhedo - SP</small>
+            <small>Telefone: 19 99746-3282 | Instagram: oficina_j.r</small>
+          </div>
         </div>
         <div className="paper-meta">
           <strong>RELATÓRIO DE SERVIÇO</strong>
