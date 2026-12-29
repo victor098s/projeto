@@ -95,9 +95,15 @@ export function createRemoteApi({ baseUrl, token } = {}) {
           if (cleanupError.code !== "ENOENT") throw cleanupError;
         });
       }
-      throw new Error(
-        `Falha ao receber ou salvar o backup: ${error.message}`,
+      const failure = new Error(
+        error.code === "ENOENT" ||
+          error.code === "EACCES" ||
+          error.code === "EPERM"
+          ? "Não foi possível gravar na pasta escolhida. Selecione Downloads ou outra pasta local com permissão de escrita."
+          : `Falha ao receber ou salvar o backup: ${error.message}`,
       );
+      if (error.code) failure.code = error.code;
+      throw failure;
     }
   }
 

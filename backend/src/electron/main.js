@@ -133,7 +133,7 @@ app
         const { canceled, filePath } = await dialog.showSaveDialog({
           title: "Salvar backup PostgreSQL",
           defaultPath: path.join(
-            app.getPath("documents"),
+            app.getPath("downloads"),
             `oficina-backup-${new Date().toISOString().slice(0, 10)}.dump`,
           ),
           filters: [{ name: "Backup PostgreSQL Custom", extensions: ["dump"] }],

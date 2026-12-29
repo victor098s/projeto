@@ -29,7 +29,7 @@ import {
   FileText,
 } from "lucide-react";
 import { ServiceNotesPage } from "./components/ServiceNotes.jsx";
-import { apiInvoke, getApiBaseUrl, isRemoteApi } from "./api/client.js";
+import { apiInvoke, isRemoteApi } from "./api/client.js";
 import {
   Clients,
   Dashboard,
@@ -351,7 +351,6 @@ function App() {
         ) : page === "Configurações" ? (
           <SettingsPage
             settings={data.settings}
-            apiBaseUrl={getApiBaseUrl()}
             remoteApi={isRemoteApi()}
             save={(p) => call("settings.save", p)}
             backup={async () => {

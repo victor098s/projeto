@@ -1298,10 +1298,11 @@ tr:hover td {
 .theme-options button > span {
   color: #45a5ff;
 }
-.backups > div {
+.settings-backup-actions {
   display: flex;
+  justify-content: flex-end;
   gap: 9px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .empty {
   min-height: 100px;

@@ -1561,7 +1561,6 @@ function SettingsPage({
   save,
   backup,
   restore,
-  apiBaseUrl,
   remoteApi,
   backupInProgress = false,
 }) {
@@ -1645,48 +1644,21 @@ function SettingsPage({
           ))}
         </div>
       </section>
-      <section className="panel backups">
-        <h2>Conexão e dados</h2>
-        <small>
-          {remoteApi
-            ? "Backend remoto (Render) + PostgreSQL (Neon)"
-            : "Backend local + PostgreSQL"}
-        </small>
-        <Info label="URL da API" value={apiBaseUrl} />
-        {remoteApi ? (
-          <>
-            <small>
-              O backup remoto será salvo no computador. A restauração remota
-              ainda não está disponível.
-            </small>
-            <div>
-              <button
-                className="secondary"
-                onClick={backup}
-                disabled={backupInProgress}
-              >
-                <Download size={15} />
-                {backupInProgress
-                  ? "Gerando e salvando..."
-                  : "Criar backup remoto"}
-              </button>
-            </div>
-          </>
-        ) : (
-          <div>
-            <button
-              className="secondary"
-              onClick={backup}
-              disabled={backupInProgress}
-            >
-              <Download size={15} /> Criar backup
-            </button>
-            <button className="secondary" onClick={restore}>
-              Restaurar backup
-            </button>
-          </div>
+      <div className="settings-backup-actions">
+        <button
+          className="secondary"
+          onClick={backup}
+          disabled={backupInProgress}
+        >
+          <Download size={15} />
+          {backupInProgress ? "Gerando e salvando..." : "Criar backup"}
+        </button>
+        {!remoteApi && (
+          <button className="secondary" onClick={restore}>
+            Restaurar backup
+          </button>
         )}
-      </section>
+      </div>
     </>
   );
 }
