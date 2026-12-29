@@ -37,6 +37,8 @@ function formatNotaRow(row) {
         ? row.data_emissao.toISOString()
         : row.data_emissao,
     cliente_nome: row.cliente_nome_snapshot,
+    cliente_telefone:
+      row.cliente_telefone_snapshot || row.cliente_telefone || "",
     veiculo_marca: row.veiculo_marca_snapshot,
     veiculo_modelo: row.veiculo_modelo_snapshot,
     veiculo_placa: row.veiculo_placa_snapshot,
@@ -108,7 +110,8 @@ export const notaServicoModel = {
     values.push(limit, offset);
     const [rowsRes, countRes] = await Promise.all([
       q(
-        `SELECT n.*, c.ativo AS cliente_ativo_atual
+        `SELECT n.*, c.ativo AS cliente_ativo_atual,
+                c.whatsapp AS cliente_telefone
          FROM notas_servico n
          LEFT JOIN clientes c ON c.id = n.id_cliente
          ${where}
@@ -132,7 +135,8 @@ export const notaServicoModel = {
 
   async getById(idNota) {
     const res = await q(
-      `SELECT n.*, c.ativo AS cliente_ativo_atual
+      `SELECT n.*, c.ativo AS cliente_ativo_atual,
+              c.whatsapp AS cliente_telefone
        FROM notas_servico n
        LEFT JOIN clientes c ON c.id = n.id_cliente
        WHERE n.id_nota = $1`,
@@ -145,8 +149,9 @@ export const notaServicoModel = {
     const cleanIds = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (!cleanIds.length) return [];
     const res = await q(
-      `SELECT n.*
+      `SELECT n.*, c.whatsapp AS cliente_telefone
        FROM notas_servico n
+       LEFT JOIN clientes c ON c.id = n.id_cliente
        WHERE n.id_nota = ANY($1::bigint[])`,
       [cleanIds],
     );
@@ -216,7 +221,8 @@ export const notaServicoModel = {
           veiculo_quilometragem_snapshot,
           data_servico, descricao_servico, pecas_utilizadas,
           valor_pecas, valor_mao_obra, valor_total,
-          observacoes, responsavel, status, status_pagamento
+          observacoes, responsavel, status, status_pagamento,
+          cliente_telefone_snapshot
         ) VALUES (
           $1, $2, $3,
           $4,
@@ -225,7 +231,7 @@ export const notaServicoModel = {
           $11,
           $12::date, $13, $14,
           $15, $16, $17,
-          $18, $19, $20, $21
+          $18, $19, $20, $21, $22
         ) RETURNING *`,
         [
           numeroNota,
@@ -249,6 +255,7 @@ export const notaServicoModel = {
           snapshot.responsavel,
           snapshot.status,
           snapshot.status_pagamento || "A pagar",
+          snapshot.cliente_telefone_snapshot,
         ],
       );
 
@@ -338,8 +345,9 @@ export const notaServicoModel = {
           responsavel = $18,
           status = $19,
           status_pagamento = $20,
+          cliente_telefone_snapshot = $21,
           updated_at = CURRENT_TIMESTAMP
-        WHERE id_nota = $21
+        WHERE id_nota = $22
         RETURNING *`,
         [
           data.id_cliente,
@@ -362,6 +370,7 @@ export const notaServicoModel = {
           data.responsavel,
           data.status,
           data.status_pagamento || "A pagar",
+          data.cliente_telefone_snapshot,
           Number(idNota),
         ],
       );

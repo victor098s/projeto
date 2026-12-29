@@ -1696,9 +1696,6 @@ tr:hover td {
 .nota-form-grid select {
   height: 34px;
 }
-.nota-form-grid input[readonly] {
-  opacity: 0.78;
-}
 .nota-form-grid textarea {
   padding: 9px 10px;
   resize: vertical;

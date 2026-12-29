@@ -954,7 +954,6 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
                 required
                 value={form.cliente_nome}
                 onChange={(e) => setField("cliente_nome", e.target.value)}
-                readOnly={Boolean(form.id_cliente)}
                 placeholder="Nome completo do cliente"
               />
             </label>
@@ -963,7 +962,6 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
               <input
                 value={form.cliente_telefone}
                 onChange={(e) => setField("cliente_telefone", e.target.value)}
-                readOnly={Boolean(form.id_cliente)}
                 placeholder="(11) 99999-0000"
               />
             </label>
