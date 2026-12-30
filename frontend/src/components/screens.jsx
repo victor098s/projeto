@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Users,
   Car,
@@ -1564,6 +1564,36 @@ function SettingsPage({
   remoteApi,
   backupInProgress = false,
 }) {
+  const [officeContact, setOfficeContact] = useState({
+    endereco_oficina: settings.endereco_oficina || "",
+    whatsapp_oficina: settings.whatsapp_oficina || "",
+    instagram_oficina: settings.instagram_oficina || "",
+  });
+  const [savingContact, setSavingContact] = useState(false);
+  const savingContactRef = useRef(false);
+  useEffect(() => {
+    setOfficeContact({
+      endereco_oficina: settings.endereco_oficina || "",
+      whatsapp_oficina: settings.whatsapp_oficina || "",
+      instagram_oficina: settings.instagram_oficina || "",
+    });
+  }, [
+    settings.endereco_oficina,
+    settings.whatsapp_oficina,
+    settings.instagram_oficina,
+  ]);
+  async function saveOfficeContact() {
+    if (savingContactRef.current) return;
+    savingContactRef.current = true;
+    setSavingContact(true);
+    try {
+      await save(officeContact);
+    } finally {
+      savingContactRef.current = false;
+      setSavingContact(false);
+    }
+  }
+
   return (
     <>
       <Header
@@ -1586,6 +1616,63 @@ function SettingsPage({
             value={settings.horario || "Segunda a sexta · 08:00 – 17:00"}
           />
           <Info label="Fuso horário" value="Horário de Brasília · UTC−3" />
+          <div className="settings-contact-fields">
+            <label>
+              Endereço
+              <input
+                value={officeContact.endereco_oficina}
+                onChange={(e) =>
+                  setOfficeContact({
+                    ...officeContact,
+                    endereco_oficina: e.target.value,
+                  })
+                }
+                placeholder="Endereço da oficina"
+              />
+            </label>
+            <label>
+              WhatsApp da oficina
+              <input
+                type="tel"
+                value={officeContact.whatsapp_oficina}
+                onChange={(e) =>
+                  setOfficeContact({
+                    ...officeContact,
+                    whatsapp_oficina: e.target.value,
+                  })
+                }
+                placeholder="Número de celular"
+              />
+            </label>
+            <label>
+              Instagram
+              <input
+                value={officeContact.instagram_oficina}
+                onChange={(e) =>
+                  setOfficeContact({
+                    ...officeContact,
+                    instagram_oficina: e.target.value,
+                  })
+                }
+                placeholder="@perfil ou link"
+              />
+            </label>
+            <button
+              className="primary"
+              onClick={saveOfficeContact}
+              disabled={savingContact}
+              aria-busy={savingContact}
+            >
+              {savingContact ? (
+                <>
+                  <span className="btn-spinner" aria-hidden="true" />
+                  Salvando...
+                </>
+              ) : (
+                "Salvar dados de contato"
+              )}
+            </button>
+          </div>
         </section>
         <section className="panel">
           <h2>Conta em uso</h2>
