@@ -549,7 +549,7 @@ function GeminiAssistantPanel({ clients, onApply, onClose, flash }) {
 
           <div className="ai-matching-grid">
             <div className="inset">
-              <b>Correspondência de Cliente no PostgreSQL</b>
+              <b>Correspondência de Cliente no SQLite</b>
               {aiResult.matching.clientAmbiguous && (
                 <small className="warn-text">
                   Vários clientes com nome semelhante foram encontrados.
@@ -900,7 +900,7 @@ function NotaServicoForm({ initialNota, clients, onCancel, onSaved, flash }) {
             <div>
               <h2>3.1 Dados do cliente</h2>
               <small>
-                Selecione um cliente existente no PostgreSQL ou pesquise por
+                Selecione um cliente existente no SQLite ou pesquise por
                 nome/telefone
               </small>
             </div>

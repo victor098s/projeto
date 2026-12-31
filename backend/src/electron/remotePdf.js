@@ -1,7 +1,7 @@
 import { pdfService } from "../../services/pdfService.js";
 
 // Gera PDFs/HTML no processo principal do Electron usando os dados da API
-// configurada (Render ou local), sem depender do PostgreSQL local.
+// configurada localmente no Windows, sem banco externo.
 export function createRemotePdf(api) {
   let settingsCache = { value: null, at: 0 };
 

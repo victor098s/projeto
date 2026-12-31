@@ -1,3 +1,0 @@
-ALTER TABLE veiculos
-  ADD COLUMN IF NOT EXISTS imagem_dados BYTEA,
-  ADD COLUMN IF NOT EXISTS imagem_mime TEXT;

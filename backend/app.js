@@ -7,7 +7,6 @@ import {
 } from "./middlewares/errorMiddleware.js";
 import notaServicoRoutes from "./routes/notaServicoRoutes.js";
 import geminiRoutes from "./routes/geminiRoutes.js";
-import backupRoutes from "./routes/backupRoutes.js";
 import { createAppController } from "./controllers/appController.js";
 import path from "node:path";
 
@@ -90,20 +89,6 @@ export function createHttpApp(
 
   app.use("/api/notas-servico", notaServicoRoutes);
   app.use("/api/gemini", geminiRoutes);
-  app.use(
-    "/api/backup",
-    (_req, res, next) => {
-      if (!process.env.API_AUTH_TOKEN?.trim()) {
-        return res.status(503).json({
-          ok: false,
-          error: "Backup indisponível sem API_AUTH_TOKEN configurado.",
-        });
-      }
-      next();
-    },
-    authMiddleware,
-    backupRoutes,
-  );
 
   app.use(notFoundMiddleware);
   app.use(errorMiddleware);

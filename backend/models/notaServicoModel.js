@@ -148,12 +148,13 @@ export const notaServicoModel = {
   async getByIds(ids = []) {
     const cleanIds = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (!cleanIds.length) return [];
+    const placeholders = cleanIds.map(() => "?").join(",");
     const res = await q(
       `SELECT n.*, c.whatsapp AS cliente_telefone
        FROM notas_servico n
        LEFT JOIN clientes c ON c.id = n.id_cliente
-       WHERE n.id_nota = ANY($1::bigint[])`,
-      [cleanIds],
+       WHERE n.id_nota IN (${placeholders})`,
+      cleanIds,
     );
     const map = new Map(res.rows.map((r) => [Number(r.id_nota), formatNotaRow(r)]));
     return cleanIds.map((id) => map.get(id)).filter(Boolean);
@@ -207,8 +208,15 @@ export const notaServicoModel = {
           snapshot.veiculo_quilometragem_snapshot ?? v.quilometragem ?? null;
       }
 
-      const seqRes = await cx.query(`SELECT nextval('notas_servico_numero_seq') AS seq`);
-      const seq = Number(seqRes.rows[0].seq);
+      const seqRes = await cx.query(
+        `SELECT next_value FROM app_sequences WHERE name = ?`,
+        ["notas_servico"],
+      );
+      const seq = Number(seqRes.rows[0].next_value);
+      await cx.query(
+        `UPDATE app_sequences SET next_value = next_value + 1 WHERE name = ?`,
+        ["notas_servico"],
+      );
       const year = new Date().getFullYear();
       const numeroNota = `NS-${year}-${String(seq).padStart(4, "0")}`;
 

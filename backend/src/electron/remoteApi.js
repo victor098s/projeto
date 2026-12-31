@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-export const DEFAULT_API_URL = "https://projeto-p2qj.onrender.com";
+export const DEFAULT_API_URL = "http://127.0.0.1:3333";
 
 export function normalizeBaseUrl(value) {
   return String(value || "")
@@ -38,15 +38,13 @@ export function createRemoteApi({ baseUrl, token } = {}) {
       });
     } catch {
       throw new Error(
-        `Não foi possível conectar à API (${base}). Verifique a internet e se o backend está ativo.`,
+        `Não foi possível conectar ao backend local (${base}).`,
       );
     }
 
     const body = await response.json().catch(() => null);
     if (response.status === 401) {
-      throw new Error(
-        "Não autorizado. Configure API_AUTH_TOKEN em backend/.env com o mesmo valor configurado no Render.",
-      );
+      throw new Error("Não autorizado pelo backend local.");
     }
     if (!response.ok || !body?.ok) {
       throw new Error(body?.error || `Erro da API (${response.status}).`);
@@ -69,9 +67,7 @@ export function createRemoteApi({ baseUrl, token } = {}) {
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       if (response.status === 401) {
-        throw new Error(
-          "Não autorizado. Configure API_AUTH_TOKEN em backend/.env com o mesmo valor configurado no Render.",
-        );
+        throw new Error("Não autorizado pelo backend local.");
       }
       throw new Error(body?.error || `Erro ao gerar backup (${response.status}).`);
     }

@@ -1,7 +1,5 @@
-// Backend padrão no Render, o mesmo usado pelo app mobile.
-// Para usar um backend local, defina OFICINA_API_URL em backend/.env
-// (ou VITE_API_URL no ambiente do Vite).
-const DEFAULT_API_URL = "https://projeto-p2qj.onrender.com";
+// Backend local usado pelo Electron e acessível pelo mobile na rede.
+const DEFAULT_API_URL = "http://127.0.0.1:3333";
 
 const normalizeBaseUrl = (value) =>
   String(value || "")
@@ -49,9 +47,7 @@ export async function apiInvoke(action, payload = {}) {
   }
 
   if (response.status === 401) {
-    throw new Error(
-      "Não autorizado. Configure API_AUTH_TOKEN em backend/.env com o mesmo valor configurado no Render.",
-    );
+    throw new Error("Não autorizado pelo backend local.");
   }
 
   const body = await response.json().catch(() => null);

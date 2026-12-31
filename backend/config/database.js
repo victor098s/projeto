@@ -1,69 +1,154 @@
-import dotenv from "dotenv";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import pg from "pg";
+import Database from "better-sqlite3";
 
-dotenv.config({
-  path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.env"),
-});
+export function getDatabaseDirectory() {
+  if (process.env.OFICINA_DATA_DIR) {
+    return path.resolve(process.env.OFICINA_DATA_DIR);
+  }
 
-const { Pool } = pg;
+  if (process.platform === "win32") {
+    const appData = process.env.APPDATA;
+    if (appData) return path.join(appData, "Oficina JR");
+  }
 
-const dbVars = ["DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"];
-const hasDbVars = dbVars.every((key) => process.env[key]);
-const connectionString = process.env.DATABASE_URL?.trim();
+  if (process.platform === "linux" && process.env.XDG_DATA_HOME) {
+    return path.join(process.env.XDG_DATA_HOME, "Oficina JR");
+  }
 
-if (!hasDbVars && !connectionString) {
-  throw new Error(
-    "Variáveis do banco ausentes. Configure DB_HOST, DB_PORT, DB_USER, DB_PASSWORD e DB_NAME ou DATABASE_URL em backend/.env.",
+  return path.join(os.homedir(), ".oficina-jr");
+}
+
+export const databaseDirectory = getDatabaseDirectory();
+export const databasePath = path.join(databaseDirectory, "oficina.db");
+
+fs.mkdirSync(databaseDirectory, { recursive: true });
+
+function createDatabase() {
+  const connection = new Database(databasePath, { timeout: 5000 });
+  connection.pragma("journal_mode = WAL");
+  connection.pragma("busy_timeout = 5000");
+  connection.pragma("foreign_keys = ON");
+  connection.pragma("synchronous = NORMAL");
+  return connection;
+}
+
+export let db = createDatabase();
+
+export function reopenDatabase() {
+  if (!db.open) db = createDatabase();
+  return db;
+}
+
+export function runDatabaseScript(sql) {
+  db.exec(sql);
+}
+
+function translateSql(sql) {
+  let translated = String(sql)
+    .replace(/\sILIKE\s/gi, " LIKE ")
+    .replace(/::[a-zA-Z_][a-zA-Z0-9_]*(?:\[[\]]|\s*\([^)]*\))?/g, "")
+    .replace(/\bFOR\s+UPDATE\b/gi, "")
+    .replace(/\bCOALESCE\s*\(/gi, "COALESCE(")
+    .replace(/\bCURRENT_TIMESTAMP\b/gi, "CURRENT_TIMESTAMP")
+    .replace(/\bCURRENT_DATE\b/gi, "CURRENT_DATE");
+
+  const placeholders = [...translated.matchAll(/\$(\d+)/g)].map((match) =>
+    Number(match[1]),
   );
+  for (const index of [...new Set(placeholders)].sort((a, b) => b - a)) {
+    translated = translated.replaceAll(`$${index}`, "?");
+  }
+  return translated;
 }
 
-const host = process.env.DB_HOST || "";
-const sslFlag = String(process.env.DB_SSL || "")
-  .trim()
-  .toLowerCase();
-const isLocal = hasDbVars
-  ? ["127.0.0.1", "localhost", "::1"].includes(host)
-  : /@(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//i.test(connectionString);
+function normalizeStatementResult(sql, statement, params) {
+  const trimmed = String(sql).trim().toUpperCase();
+  if (/\bRETURNING\b/i.test(sql)) {
+    const rows = statement.all(...params);
+    return { rows, rowCount: rows.length };
+  }
+  const isRead =
+    trimmed.startsWith("SELECT") ||
+    trimmed.startsWith("WITH") ||
+    trimmed.startsWith("PRAGMA") ||
+    trimmed.startsWith("EXPLAIN");
+  if (isRead) {
+    const rows = statement.all(...params);
+    return { rows, rowCount: rows.length };
+  }
 
-const poolConfig = hasDbVars
-  ? {
-      host,
-      port: Number(process.env.DB_PORT),
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME,
-    }
-  : { connectionString };
-
-// Neon e outros bancos em nuvem exigem SSL. Por padrão, ativa em hosts remotos.
-if (sslFlag === "true" || (sslFlag !== "false" && !isLocal)) {
-  poolConfig.ssl = { rejectUnauthorized: false };
+  const result = statement.run(...params);
+  return {
+    rows: [],
+    rowCount: Number(result.changes || 0),
+    insertId:
+      typeof result.lastInsertRowid === "bigint"
+        ? Number(result.lastInsertRowid)
+        : result.lastInsertRowid,
+  };
 }
 
-export const pool = new Pool({
-  ...poolConfig,
-  max: 10,
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 10_000,
-});
-
-pool.on("error", (error) => {
-  console.error("Erro em conexão PostgreSQL ociosa:", error.message);
-});
-
-export async function verifyConnection() {
-  const client = await pool.connect();
-
+async function query(sql, values = []) {
+  const params = Array.isArray(values) ? values : [values];
+  const translated = translateSql(sql);
   try {
-    await client.query("SELECT 1");
-    console.log("PostgreSQL conectado com sucesso!");
-  } finally {
-    client.release();
+    const statement = db.prepare(translated);
+    return normalizeStatementResult(sql, statement, params);
+  } catch (error) {
+    if (error.code === "SQLITE_BUSY" || error.code === "SQLITE_LOCKED") {
+      const busy = new Error("O banco de dados está ocupado. Tente novamente.");
+      busy.cause = error;
+      busy.statusCode = 503;
+      throw busy;
+    }
+    throw error;
   }
 }
 
+let lockTail = Promise.resolve();
+
+async function acquireDatabaseLock() {
+  const previous = lockTail;
+  let release;
+  lockTail = new Promise((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  return release;
+}
+
+export const pool = {
+  async query(sql, values = []) {
+    const release = await acquireDatabaseLock();
+    try {
+      return await query(sql, values);
+    } finally {
+      release();
+    }
+  },
+  async connect() {
+    const releaseLock = await acquireDatabaseLock();
+    let released = false;
+    return {
+      async query(sql, values = []) {
+        return query(sql, values);
+      },
+      release() {
+        if (released) return;
+        released = true;
+        releaseLock();
+      },
+    };
+  },
+};
+
+export async function verifyConnection() {
+  await query("SELECT 1 AS ok");
+  console.log(`SQLite conectado: ${databasePath}`);
+}
+
 export async function closeDatabase() {
-  await pool.end();
+  if (db.open) db.close();
 }

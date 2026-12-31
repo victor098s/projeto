@@ -3,27 +3,75 @@ const { autoUpdater } = electronUpdater;
 import { app, BrowserWindow, ipcMain, dialog, session, Menu } from "electron";
 import path from "node:path";
 import fs from "node:fs";
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
+import Database from "better-sqlite3";
 import { registerRoutes } from "../../routes/ipcRoutes.js";
 import {
   createRemoteApi,
-  DEFAULT_API_URL,
-  normalizeBaseUrl,
 } from "./remoteApi.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(here, "../../.env") });
 
-// Backend padrão no Render, o mesmo usado pelo app mobile.
-// Para usar um backend local, defina OFICINA_API_URL em backend/.env.
-const apiBaseUrl =
-  normalizeBaseUrl(process.env.OFICINA_API_URL) || DEFAULT_API_URL;
-const apiToken = String(
-  process.env.API_AUTH_TOKEN || process.env.OFICINA_API_TOKEN || "",
-).trim();
+const apiBaseUrl = "http://127.0.0.1:3333";
+const apiToken = String(process.env.API_AUTH_TOKEN || "").trim();
 const api = createRemoteApi({ baseUrl: apiBaseUrl, token: apiToken });
+let backendServer = null;
+let closeBackendDatabase = null;
+
+async function waitForBackend(timeoutMs = 15000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const response = await fetch("http://127.0.0.1:3333/api/health");
+      if (response.ok) return true;
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error("O backend local não ficou disponível.");
+}
+
+async function startBackend() {
+  if (backendServer?.listening) return waitForBackend();
+  const dataDir = path.join(app.getPath("appData"), "Oficina JR");
+  fs.mkdirSync(dataDir, { recursive: true });
+  process.env.OFICINA_DATA_DIR = dataDir;
+
+  const database = await import("../../config/database.js");
+  database.reopenDatabase();
+  const schemaPath = path.resolve(here, "../../database/schema.sql");
+  database.runDatabaseScript(fs.readFileSync(schemaPath, "utf8"));
+  await database.verifyConnection();
+
+  const storageRoot = path.resolve(here, "../../storage");
+  for (const dir of ["imagens/veiculos", "documentos", "backups"]) {
+    fs.mkdirSync(path.join(storageRoot, dir), { recursive: true });
+  }
+
+  const { migrateVehiclePhotosFromDisk } = await import("../../models/appModel.js");
+  await migrateVehiclePhotosFromDisk(storageRoot);
+  const { createHttpApp } = await import("../../app.js");
+  const expressApp = createHttpApp(
+    (await import("../../controllers/appController.js")).createAppController(storageRoot),
+  );
+
+  backendServer = expressApp.listen(3333, "0.0.0.0");
+  closeBackendDatabase = database.closeDatabase;
+  return waitForBackend();
+}
+
+async function stopBackend() {
+  const server = backendServer;
+  backendServer = null;
+  if (server?.listening) {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+  await closeBackendDatabase?.();
+  closeBackendDatabase = null;
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -53,9 +101,12 @@ function createWindow() {
   win.webContents.on("render-process-gone", (_event, details) =>
     console.error("Processo da interface encerrou:", details),
   );
-  win.webContents.on("console-message", (_event, details) => {
-    if (details.level >= 2)
+  win.webContents.on("console-message", (details) => {
+    if (details.level === "error") {
       console.error("Erro da interface:", details.message);
+    } else if (details.level === "warning") {
+      console.warn("Aviso da interface:", details.message);
+    }
   });
   const dev = process.env.VITE_DEV_SERVER_URL;
   if (dev)
@@ -75,6 +126,7 @@ app
   .whenReady()
   .then(async () => {
     Menu.setApplicationMenu(null);
+    await startBackend();
     const root = path.join(app.getPath("userData"), "OficinaJR");
     for (const dir of ["imagens/veiculos", "documentos", "backups"])
       fs.mkdirSync(path.join(root, dir), { recursive: true });
@@ -88,11 +140,6 @@ app
     );
 
     console.log(`API do Oficina JR: ${api.baseUrl}`);
-    if (api.isRemote && !api.token) {
-      console.warn(
-        "API_AUTH_TOKEN não configurado em backend/.env. A API remota responderá 401 até o token ser informado.",
-      );
-    }
 
     registerRoutes(ipcMain, { BrowserWindow, dialog, root, api });
 
@@ -129,75 +176,39 @@ app
     });
 
     ipcMain.handle("oficina:backup", async () => {
-      if (api.isRemote) {
-        const { canceled, filePath } = await dialog.showSaveDialog({
-          title: "Salvar backup PostgreSQL",
-          defaultPath: path.join(
-            app.getPath("downloads"),
-            `oficina-backup-${new Date().toISOString().slice(0, 10)}.dump`,
-          ),
-          filters: [{ name: "Backup PostgreSQL Custom", extensions: ["dump"] }],
-        });
-        if (canceled || !filePath) return null;
-
-        const outputPath =
-          path.extname(filePath).toLowerCase() === ".dump"
-            ? filePath
-            : `${filePath}.dump`;
-        const result = await api.downloadBackup(outputPath);
-        const stat = fs.statSync(outputPath);
-        if (!stat.isFile() || stat.size === 0) {
-          if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
-          throw new Error("O backup recebido está vazio ou não é um arquivo válido.");
-        }
-        return { filePath: result.filePath, size: stat.size };
-      }
-
       const { filePath, canceled } = await dialog.showSaveDialog({
         defaultPath: path.join(
           root,
           "backups",
-          `oficina-backup-${new Date().toISOString().slice(0, 10)}.sql`,
+          `oficina-backup-${new Date().toISOString().slice(0, 10)}.db`,
         ),
-        filters: [{ name: "Backup PostgreSQL SQL", extensions: ["sql"] }],
+        filters: [{ name: "Backup SQLite", extensions: ["db"] }],
       });
       if (canceled || !filePath) return null;
       const outputPath =
-        path.extname(filePath).toLowerCase() === ".sql"
+        path.extname(filePath).toLowerCase() === ".db"
           ? filePath
-          : `${filePath}.sql`;
+          : `${filePath}.db`;
+      const databaseFile = path.join(app.getPath("appData"), "Oficina JR", "oficina.db");
+      const source = new Database(databaseFile, { readonly: true, fileMustExist: true });
       try {
-        await runPostgresTool("pg_dump", [
-          "--clean",
-          "--if-exists",
-          "--no-owner",
-          "--no-privileges",
-          "--file",
-          outputPath,
-        ]);
-        if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
-          throw new Error(
-            "O pg_dump terminou sem criar um arquivo SQL válido.",
-          );
-        }
-        return outputPath;
-      } catch (error) {
-        if (fs.existsSync(outputPath) && fs.statSync(outputPath).size === 0)
-          fs.unlinkSync(outputPath);
-        throw error;
+        await source.backup(outputPath);
+      } finally {
+        source.close();
       }
+      const stat = fs.statSync(outputPath);
+      if (!stat.isFile() || stat.size === 0) {
+        if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+        throw new Error("O backup recebido está vazio ou não é válido.");
+      }
+      return { filePath: outputPath, size: stat.size };
     });
 
     ipcMain.handle("oficina:restore", async () => {
-      if (api.isRemote) {
-        throw new Error(
-          `Restauração local indisponível: o aplicativo está conectado à API remota (${api.baseUrl}). Use os backups do provedor do banco (Neon/Render).`,
-        );
-      }
       const { filePaths, canceled } = await dialog.showOpenDialog({
         defaultPath: path.join(root, "backups"),
         properties: ["openFile"],
-        filters: [{ name: "Backup PostgreSQL SQL", extensions: ["sql"] }],
+        filters: [{ name: "Backup SQLite", extensions: ["db"] }],
       });
       if (canceled || !filePaths[0]) return null;
       const selectedFile = filePaths[0];
@@ -206,31 +217,51 @@ app
         fs.statSync(selectedFile).size === 0
       ) {
         throw new Error(
-          "O arquivo selecionado está vazio ou não é válido. Selecione um backup SQL.",
+          "O arquivo selecionado está vazio ou não é válido.",
         );
       }
-      const restoreFile = path.join(
-        root,
-        "backups",
-        `restauracao-${Date.now()}.sql`,
-      );
+      let validationDb;
       try {
-        const prelude = Buffer.from(
-          "DROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\n",
-        );
-        fs.writeFileSync(
-          restoreFile,
-          Buffer.concat([prelude, fs.readFileSync(selectedFile)]),
-        );
-        await runPostgresTool("psql", [
-          "--set",
-          "ON_ERROR_STOP=1",
-          "--single-transaction",
-          "--file",
-          restoreFile,
-        ]);
+        validationDb = new Database(selectedFile, { readonly: true, fileMustExist: true });
+        const integrity = validationDb.prepare("PRAGMA integrity_check").get();
+        if (integrity.integrity_check !== "ok") {
+          throw new Error("O arquivo não passou na verificação de integridade.");
+        }
       } finally {
-        if (fs.existsSync(restoreFile)) fs.unlinkSync(restoreFile);
+        validationDb?.close();
+      }
+
+      const databaseFile = path.join(app.getPath("appData"), "Oficina JR", "oficina.db");
+      const backupFile = fs.existsSync(databaseFile)
+        ? path.join(root, "backups", `oficina-pre-restauracao-${Date.now()}.db`)
+        : null;
+      const temporaryFile = `${databaseFile}.restore-${process.pid}`;
+      await stopBackend();
+      try {
+        if (backupFile) fs.copyFileSync(databaseFile, backupFile);
+        fs.copyFileSync(selectedFile, temporaryFile);
+        for (const suffix of ["-wal", "-shm"]) {
+          fs.rmSync(`${databaseFile}${suffix}`, { force: true });
+        }
+        fs.rmSync(databaseFile, { force: true });
+        fs.copyFileSync(temporaryFile, databaseFile);
+        await startBackend();
+      } catch (error) {
+        if (backupFile && fs.existsSync(backupFile)) {
+          for (const suffix of ["-wal", "-shm"]) {
+            fs.rmSync(`${databaseFile}${suffix}`, { force: true });
+          }
+          fs.rmSync(databaseFile, { force: true });
+          fs.copyFileSync(backupFile, databaseFile);
+        }
+        try {
+          await startBackend();
+        } catch (restartError) {
+          console.error("Falha ao reiniciar o backend após restauração:", restartError);
+        }
+        throw error;
+      } finally {
+        fs.rmSync(temporaryFile, { force: true });
       }
       return { validated: true, message: "Backup restaurado com sucesso." };
     });
@@ -243,77 +274,21 @@ app
     app.exit(1);
   });
 
-function runPostgresTool(command, args) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      resolvePostgresTool(command),
-      [
-        "--host",
-        process.env.DB_HOST,
-        "--port",
-        process.env.DB_PORT,
-        "--username",
-        process.env.DB_USER,
-        "--dbname",
-        process.env.DB_NAME,
-        ...args,
-      ],
-      {
-        windowsHide: true,
-        env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD },
-        stdio: ["ignore", "ignore", "pipe"],
-      },
-    );
-    let errorText = "";
-    child.stderr.on("data", (chunk) => {
-      errorText += chunk.toString();
-    });
-    child.on("error", (error) =>
-      reject(
-        new Error(
-          `${command} não foi encontrado. Instale os utilitários de linha de comando do PostgreSQL. ${error.message}`,
-        ),
-      ),
-    );
-    child.on("close", (code) =>
-      code === 0
-        ? resolve()
-        : reject(new Error(`${command} falhou: ${errorText.trim()}`)),
-    );
-  });
-}
-
-function resolvePostgresTool(command) {
-  const executable = process.platform === "win32" ? `${command}.exe` : command;
-  const candidates = [
-    ...String(process.env.PATH || "")
-      .split(path.delimiter)
-      .filter(Boolean)
-      .map((dir) => path.join(dir, executable)),
-    ...(process.platform === "win32"
-      ? ["ProgramFiles", "ProgramFiles(x86)"]
-          .map((key) => process.env[key])
-          .filter(Boolean)
-          .flatMap((programFiles) => {
-            const installRoot = path.join(programFiles, "PostgreSQL");
-            if (!fs.existsSync(installRoot)) return [];
-            return fs
-              .readdirSync(installRoot, { withFileTypes: true })
-              .filter((entry) => entry.isDirectory())
-              .map((entry) =>
-                path.join(installRoot, entry.name, "bin", executable),
-              );
-          })
-      : []),
-  ];
-  return candidates.find((candidate) => fs.existsSync(candidate)) || executable;
-}
-
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+app.on("before-quit", (event) => {
+  if (!backendServer?.listening) return;
+  event.preventDefault();
+  stopBackend()
+    .then(() => app.quit())
+    .catch((error) => {
+      console.error("Falha ao encerrar o backend:", error);
+      app.exit(1);
+    });
 });
 
 function configurarAtualizacoes() {
