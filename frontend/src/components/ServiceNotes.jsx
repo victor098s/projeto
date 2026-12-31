@@ -1424,7 +1424,11 @@ function NotaPreviewModal({
       });
       if (res?.success) {
         flash("Documento enviado para a janela de impressão.");
-      } else if (res?.failureReason && res.failureReason !== "cancelled") {
+      } else if (
+        res?.failureReason &&
+        res.failureReason !== "cancelled" &&
+        res.failureReason !== "content-overflow"
+      ) {
         flash(`Impressão não concluída: ${res.failureReason}`, "error");
       }
     } catch (err) {

@@ -151,32 +151,35 @@ function drawHeaderA5(
 
   // Right-aligned Note Metadata
   const rightX = margin + usableWidth - 138;
+  const metadataWidth = 138;
+  const title = isContinuation
+    ? "RELATÓRIO DE SERVIÇO (CONT.)"
+    : "RELATÓRIO DE SERVIÇO";
   doc
     .font("Helvetica-Bold")
     .fontSize(11)
-    .fillColor(COLORS.blueDark)
-    .text(
-      isContinuation ? "RELATÓRIO DE SERVIÇO (CONT.)" : "RELATÓRIO DE SERVIÇO",
-      rightX,
-      startY,
-      { width: 138, align: "right" },
-    );
-  doc
-    .font("Helvetica-Bold")
-    .fontSize(10)
-    .fillColor(COLORS.black)
-    .text(`Nota Nº ${nota.numero_nota || "—"}`, rightX, startY + 12, {
-      width: 138,
-      align: "right",
-    });
-  doc
-    .font("Helvetica")
-    .fontSize(9)
-    .fillColor(COLORS.muted)
-    .text(`Emissão: ${formatDateBR(nota.data_emissao)}`, rightX, startY + 23, {
-      width: 138,
-      align: "right",
-    });
+    .fillColor(COLORS.blueDark);
+  const titleHeight = doc.heightOfString(title, { width: metadataWidth });
+  doc.text(title, rightX, startY, {
+    width: metadataWidth,
+    align: "right",
+  });
+
+  const noteText = `Nota Nº ${nota.numero_nota || "—"}`;
+  const noteY = startY + titleHeight + 3;
+  doc.font("Helvetica-Bold").fontSize(10).fillColor(COLORS.black);
+  const noteHeight = doc.heightOfString(noteText, { width: metadataWidth });
+  doc.text(noteText, rightX, noteY, {
+    width: metadataWidth,
+    align: "right",
+  });
+
+  const emissionText = `Emissão: ${formatDateBR(nota.data_emissao)}`;
+  doc.font("Helvetica").fontSize(9).fillColor(COLORS.muted);
+  doc.text(emissionText, rightX, noteY + noteHeight + 2, {
+    width: metadataWidth,
+    align: "right",
+  });
 
   const lineY = startY + 103;
   doc
@@ -989,8 +992,89 @@ export const pdfService = {
     width: 210mm;
     height: 297mm;
     padding: 12mm 14mm;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 12px;
+    overflow-wrap: anywhere;
     page-break-inside: avoid;
+    break-inside: avoid-page;
+    --content-font: 13pt;
+    --label-font: 10pt;
+    --box-padding: 14px 16px;
+    --box-title-padding: 8px 10px;
+    --section-gap: 14px;
+    --service-gap: 10px;
+    --logo-height: 90px;
+    --title-font: 11pt;
+    --money-font: 14pt;
+    --total-font: 18pt;
+    --footer-font: 11pt;
+    --signature-font: 10pt;
+    --signature-gap: 40px;
+  }
+  .a4-sheet > * { flex: 0 0 auto; }
+  .a4-sheet[data-density="1"] {
+    gap: 10px;
+    --content-font: 12.2pt;
+    --label-font: 9.5pt;
+    --box-padding: 12px 14px;
+    --box-title-padding: 6px 8px;
+    --section-gap: 11px;
+    --service-gap: 8px;
+    --logo-height: 78px;
+    --title-font: 10.5pt;
+    --money-font: 13pt;
+    --total-font: 16pt;
+    --footer-font: 10pt;
+    --signature-font: 9.5pt;
+    --signature-gap: 32px;
+  }
+  .a4-sheet[data-density="2"] {
+    gap: 8px;
+    --content-font: 11.4pt;
+    --label-font: 9pt;
+    --box-padding: 10px 12px;
+    --box-title-padding: 5px 7px;
+    --section-gap: 8px;
+    --service-gap: 6px;
+    --logo-height: 68px;
+    --title-font: 10pt;
+    --money-font: 12pt;
+    --total-font: 14pt;
+    --footer-font: 9.5pt;
+    --signature-font: 9pt;
+    --signature-gap: 26px;
+  }
+  .a4-sheet[data-density="3"] {
+    gap: 6px;
+    --content-font: 10.5pt;
+    --label-font: 8.5pt;
+    --box-padding: 8px 9px;
+    --box-title-padding: 4px 6px;
+    --section-gap: 6px;
+    --service-gap: 4px;
+    --logo-height: 58px;
+    --title-font: 9.5pt;
+    --money-font: 11pt;
+    --total-font: 12.5pt;
+    --footer-font: 9pt;
+    --signature-font: 8.5pt;
+    --signature-gap: 20px;
+  }
+  .a4-sheet[data-density="4"] {
+    gap: 4px;
+    --content-font: 9.5pt;
+    --label-font: 8pt;
+    --box-padding: 6px 7px;
+    --box-title-padding: 3px 5px;
+    --section-gap: 4px;
+    --service-gap: 3px;
+    --logo-height: 50px;
+    --title-font: 9pt;
+    --money-font: 10pt;
+    --total-font: 11.5pt;
+    --footer-font: 8.5pt;
+    --signature-font: 8pt;
+    --signature-gap: 16px;
   }
   .note-header {
     display: flex;
@@ -1003,7 +1087,7 @@ export const pdfService = {
   .office-details { display: flex; flex-direction: column; gap: 1px; }
   .office-details small { font-size: ${isA4 ? "9pt" : "8pt"}; line-height: 1.15; color: #475569; }
   .brand-logo {
-    height: ${isA4 ? "90px" : "70px"};
+    height: ${isA4 ? "var(--logo-height)" : "70px"};
     width: auto;
     display: block;
     object-fit: contain;
@@ -1013,22 +1097,21 @@ export const pdfService = {
   .meta-box { text-align: right; font-size: ${isA4 ? "12pt" : "10pt"}; }
   .doc-title { font-weight: 800; color: #1e3a8a; font-size: ${isA4 ? "16pt" : "12pt"}; }
   .meta-box small { color: #475569; font-size: ${isA4 ? "10pt" : "9pt"}; }
-  .stack-col { display: grid; gap: ${isA4 ? "14px" : "12px"}; }
+  .stack-col { display: grid; gap: ${isA4 ? "var(--section-gap)" : "12px"}; }
   .box {
     border: 1px solid #cbd5e1;
     border-radius: 4px;
-    padding: ${isA4 ? "14px 16px" : "10px 12px"};
+    padding: ${isA4 ? "var(--box-padding)" : "10px 12px"};
   }
   .a5-sheet .service-details { min-height: 42mm; }
-  .a4-sheet .service-details { min-height: 85mm; }
   .box-title {
-    font-size: ${isA4 ? "11pt" : "9pt"};
+    font-size: ${isA4 ? "var(--title-font)" : "9pt"};
     font-weight: 700;
     color: #1e3a8a;
     background: #eff6ff;
     border-left: 3px solid #1d4ed8;
-    padding: ${isA4 ? "8px 10px" : "5px 8px"};
-    margin-bottom: ${isA4 ? "10px" : "8px"};
+    padding: ${isA4 ? "var(--box-title-padding)" : "5px 8px"};
+    margin-bottom: ${isA4 ? "var(--service-gap)" : "8px"};
   }
   .kv-grid {
     display: grid;
@@ -1037,17 +1120,21 @@ export const pdfService = {
   }
   .kv-grid label, .srv-block label {
     display: block;
-    font-size: ${isA4 ? "10pt" : "8pt"};
+    font-size: ${isA4 ? "var(--label-font)" : "8pt"};
     font-weight: 700;
     color: #475569;
     text-transform: uppercase;
   }
-  .kv-grid span { font-size: ${isA4 ? "13pt" : "11pt"}; color: #0f172a; }
-  .srv-block { margin-bottom: ${isA4 ? "10px" : "8px"}; }
+  .kv-grid span {
+    font-size: ${isA4 ? "var(--content-font)" : "11pt"};
+    color: #0f172a;
+    overflow-wrap: anywhere;
+  }
+  .srv-block { margin-bottom: ${isA4 ? "var(--service-gap)" : "8px"}; }
   .srv-block:last-child { margin-bottom: 0; }
   .srv-block p {
     margin: 2px 0 0;
-    font-size: ${isA4 ? "13pt" : "11pt"};
+    font-size: ${isA4 ? "var(--content-font)" : "11pt"};
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -1056,34 +1143,50 @@ export const pdfService = {
     border: 1px solid #cbd5e1; border-radius: 5px; padding: ${isA4 ? "12px 14px" : "9px 10px"};
   }
   .fin-card.total { background: #eff6ff; border-color: #1d4ed8; }
-  .fin-card label { display: block; font-size: ${isA4 ? "10pt" : "8pt"}; font-weight: 700; color: #475569; }
+  .fin-card label { display: block; font-size: ${isA4 ? "var(--label-font)" : "8pt"}; font-weight: 700; color: #475569; }
   .fin-card.total label { color: #1e3a8a; }
-  .fin-card strong { font-size: ${isA4 ? "14pt" : "11.5pt"}; color: #0f172a; }
-  .fin-card.total strong { font-size: ${isA4 ? "18pt" : "14pt"}; }
+  .fin-card strong { font-size: ${isA4 ? "var(--money-font)" : "11.5pt"}; color: #0f172a; }
+  .fin-card.total strong { font-size: ${isA4 ? "var(--total-font)" : "14pt"}; }
   .note-footer {
     margin-top: auto;
     border-top: 1px solid #e2e8f0;
-    padding-top: ${isA4 ? "12px" : "9px"};
-    font-size: ${isA4 ? "11pt" : "9pt"};
+    padding-top: ${isA4 ? "var(--service-gap)" : "9px"};
+    font-size: ${isA4 ? "var(--footer-font)" : "9pt"};
   }
   .footer-meta { display: flex; justify-content: space-between; color: #475569; }
   .signatures {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 24px;
-    margin-top: ${isA4 ? "40px" : "30px"};
+    gap: ${isA4 ? "var(--signature-gap)" : "24px"};
+    margin-top: ${isA4 ? "var(--signature-gap)" : "30px"};
   }
   .signatures div {
     border-top: 1px solid #64748b;
     padding-top: 3px;
     text-align: center;
     color: #475569;
-    font-size: ${isA4 ? "10pt" : "8.5pt"};
+    font-size: ${isA4 ? "var(--signature-font)" : "8.5pt"};
   }
 </style>
 </head>
 <body>
 ${renderPrintSectionHtml(first, settings, isA4 ? "a4" : "a5")}
+${isA4 ? `<script>
+  window.__oficinaPrintPreflight = async () => {
+    await document.fonts.ready;
+    await Promise.all(
+      Array.from(document.images, image => image.decode()),
+    );
+    const sheet = document.querySelector(".a4-sheet");
+    for (let density = 0; density <= 4; density += 1) {
+      sheet.dataset.density = String(density);
+      if (sheet.scrollHeight <= sheet.clientHeight + 1) {
+        return { fits: true, density };
+      }
+    }
+    return { fits: false };
+  };
+</script>` : ""}
 </body>
 </html>`;
   },

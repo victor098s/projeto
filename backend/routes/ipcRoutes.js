@@ -69,10 +69,31 @@ export function registerRoutes(
         `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
       );
 
+      if (mode === "a4") {
+        const layout = await printWin.webContents.executeJavaScript(
+          "window.__oficinaPrintPreflight()",
+        );
+        if (!layout.fits) {
+          await dialog.showMessageBox(parent || undefined, {
+            type: "warning",
+            title: "Conteúdo excede uma folha A4",
+            message:
+              "Não foi possível acomodar todas as informações em uma única folha A4 com tamanho de texto legível.",
+            detail:
+              "A impressão foi cancelada para evitar cortes ou perda de dados. Revise e reduza as descrições ou observações da nota antes de tentar novamente.",
+            buttons: ["Revisar nota"],
+            defaultId: 0,
+            noLink: true,
+          });
+          return { success: false, failureReason: "content-overflow" };
+        }
+      }
+
       const printOptions = {
         silent: false,
         printBackground: true,
         pageSize: mode === "a4" ? "A4" : "A5",
+        margins: { marginType: "none" },
         ...(payload.deviceName ? { deviceName: payload.deviceName } : {}),
       };
 
