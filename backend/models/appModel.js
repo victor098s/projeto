@@ -24,7 +24,8 @@ export async function initialize() {
       q("SELECT * FROM tarefas WHERE cliente_id = ? ORDER BY id DESC", [client.id]),
       q("SELECT * FROM atendimentos WHERE cliente_id = ? ORDER BY data DESC, id DESC", [client.id]),
       q(
-        `SELECT n.id_nota, n.numero_nota, n.id_cliente, n.id_veiculo, n.data_servico,
+        `SELECT n.id_nota, n.numero_nota, n.id_cliente, n.id_veiculo,
+               n.data_servico, n.data_emissao,
                 n.valor_total, n.status, n.status_pagamento, n.descricao_servico,
                 COALESCE(n.veiculo_marca_snapshot, v.marca, '') AS veiculo_marca,
                 COALESCE(n.veiculo_modelo_snapshot, v.modelo, '') AS veiculo_modelo,
@@ -134,18 +135,22 @@ export async function initialize() {
 }
 
 export async function completedServices(monthValue) {
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const month = /^\d{4}-\d{2}$/.test(String(monthValue || ""))
     ? `${monthValue}-01`
-    : `${new Date().toISOString().slice(0, 7)}-01`;
+    : `${currentMonth}-01`;
   const monthDate = new Date(`${month}T12:00:00`);
   if (Number.isNaN(monthDate.getTime())) throw new Error("Mês inválido.");
+  const formatLocalDate = (date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   const monthStart = month;
   const previousStart = new Date(monthDate);
   previousStart.setMonth(previousStart.getMonth() - 1);
-  const previous = previousStart.toISOString().slice(0, 10);
+  const previous = formatLocalDate(previousStart);
   const next = new Date(monthDate);
   next.setMonth(next.getMonth() + 1);
-  const monthEnd = next.toISOString().slice(0, 10);
+  const monthEnd = formatLocalDate(next);
 
   const totals = db.prepare(
     `SELECT
@@ -154,7 +159,12 @@ export async function completedServices(monthValue) {
   ).get(monthStart, monthEnd, previous, monthStart);
 
   const weeks = [];
-  for (let index = 1; index <= 4; index += 1) {
+  const daysInMonth = new Date(
+    monthDate.getFullYear(),
+    monthDate.getMonth() + 1,
+    0,
+  ).getDate();
+  for (let index = 1; index <= Math.ceil(daysInMonth / 7); index += 1) {
     const start = new Date(monthDate);
     start.setDate(1 + (index - 1) * 7);
     const end = new Date(start);
@@ -162,7 +172,7 @@ export async function completedServices(monthValue) {
     const total = db.prepare(
       `SELECT COUNT(*) AS total FROM notas_servico
        WHERE status='Emitida' AND data_servico>=? AND data_servico<?`,
-    ).get(start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)).total;
+    ).get(formatLocalDate(start), formatLocalDate(end)).total;
     weeks.push({ week: index, total: Number(total) });
   }
   return {

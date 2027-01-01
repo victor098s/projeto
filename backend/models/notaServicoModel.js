@@ -70,7 +70,12 @@ export const notaServicoModel = {
 
     if (filters.id_cliente) {
       values.push(Number(filters.id_cliente));
-      conditions.push(`n.id_cliente = $${values.length}`);
+      conditions.push(
+        `(n.id_cliente = $${values.length}
+          OR n.id_veiculo IN (
+            SELECT id FROM veiculos WHERE cliente_id = $${values.length}
+          ))`,
+      );
     }
 
     if (filters.veiculo) {

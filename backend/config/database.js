@@ -45,7 +45,7 @@ export function runDatabaseScript(sql) {
   db.exec(sql);
 }
 
-function translateSql(sql) {
+function translateSql(sql, parameterIndexes) {
   let translated = String(sql)
     .replace(/\sILIKE\s/gi, " LIKE ")
     .replace(/::[a-zA-Z_][a-zA-Z0-9_]*(?:\[[\]]|\s*\([^)]*\))?/g, "")
@@ -54,13 +54,10 @@ function translateSql(sql) {
     .replace(/\bCURRENT_TIMESTAMP\b/gi, "CURRENT_TIMESTAMP")
     .replace(/\bCURRENT_DATE\b/gi, "CURRENT_DATE");
 
-  const placeholders = [...translated.matchAll(/\$(\d+)/g)].map((match) =>
-    Number(match[1]),
-  );
-  for (const index of [...new Set(placeholders)].sort((a, b) => b - a)) {
-    translated = translated.replaceAll(`$${index}`, "?");
-  }
-  return translated;
+  return translated.replace(/\$(\d+)/g, (_match, index) => {
+    parameterIndexes.push(Number(index));
+    return "?";
+  });
 }
 
 function normalizeStatementResult(sql, statement, params) {
@@ -92,10 +89,14 @@ function normalizeStatementResult(sql, statement, params) {
 
 async function query(sql, values = []) {
   const params = Array.isArray(values) ? values : [values];
-  const translated = translateSql(sql);
+  const parameterIndexes = [];
+  const translated = translateSql(sql, parameterIndexes);
+  const statementParams = parameterIndexes.length
+    ? parameterIndexes.map((index) => params[index - 1])
+    : params;
   try {
     const statement = db.prepare(translated);
-    return normalizeStatementResult(sql, statement, params);
+    return normalizeStatementResult(sql, statement, statementParams);
   } catch (error) {
     if (error.code === "SQLITE_BUSY" || error.code === "SQLITE_LOCKED") {
       const busy = new Error("O banco de dados está ocupado. Tente novamente.");

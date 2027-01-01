@@ -103,7 +103,7 @@ function drawHeaderA5(
   const subtitleParts = [settings.cidade].filter(Boolean);
 
   if (LOGO_BUFFER) {
-    doc.image(LOGO_BUFFER, margin, startY, { height: 52.5 });
+    doc.image(LOGO_BUFFER, margin, startY, { height: 67.5 });
     doc
       .font("Helvetica")
       .fontSize(9)
@@ -113,7 +113,7 @@ function drawHeaderA5(
           ? subtitleParts.join("  |  ")
           : "Gestão Automotiva",
         margin,
-        startY + 54.5,
+        startY + 69.5,
         { width: 215 },
       );
   } else {
@@ -140,12 +140,12 @@ function drawHeaderA5(
     .font("Helvetica")
     .fontSize(8.5)
     .fillColor(COLORS.muted)
-    .text(OFFICE_ADDRESS, margin, startY + 67, { width: 270 });
-  doc.text(OFFICE_LOCATION, margin, startY + 78, { width: 270 });
+    .text(OFFICE_ADDRESS, margin, startY + 82, { width: 270 });
+  doc.text(OFFICE_LOCATION, margin, startY + 93, { width: 270 });
   doc.text(
     `Telefone: ${OFFICE_PHONE}  |  Instagram: ${OFFICE_INSTAGRAM}`,
     margin,
-    startY + 89,
+    startY + 104,
     { width: 270 },
   );
 
@@ -181,7 +181,7 @@ function drawHeaderA5(
     align: "right",
   });
 
-  const lineY = startY + 103;
+  const lineY = startY + 118;
   doc
     .moveTo(margin, lineY)
     .lineTo(margin + usableWidth, lineY)
@@ -512,7 +512,7 @@ function drawHalfA4Note(doc, nota, settings = {}, topOffset = 0) {
   const subtitleParts = [settings.cidade].filter(Boolean);
 
   if (LOGO_BUFFER) {
-    doc.image(LOGO_BUFFER, padX, y, { height: 21 });
+    doc.image(LOGO_BUFFER, padX, y, { height: 36 });
     doc
       .font("Helvetica")
       .fontSize(6.8)
@@ -522,7 +522,7 @@ function drawHalfA4Note(doc, nota, settings = {}, topOffset = 0) {
           ? subtitleParts.join("  |  ")
           : "Gestão Automotiva",
         padX,
-        y + 22,
+        y + 37,
         { width: 280 },
       );
   } else {
@@ -562,7 +562,7 @@ function drawHalfA4Note(doc, nota, settings = {}, topOffset = 0) {
       { width: 210, align: "right" },
     );
 
-  y += 32;
+  y += 47;
   doc
     .moveTo(padX, y)
     .lineTo(padX + usableWidth, y)
@@ -1003,7 +1003,7 @@ export const pdfService = {
     --box-title-padding: 8px 10px;
     --section-gap: 14px;
     --service-gap: 10px;
-    --logo-height: 90px;
+    --logo-height: 105px;
     --title-font: 11pt;
     --money-font: 14pt;
     --total-font: 18pt;
@@ -1020,7 +1020,7 @@ export const pdfService = {
     --box-title-padding: 6px 8px;
     --section-gap: 11px;
     --service-gap: 8px;
-    --logo-height: 78px;
+    --logo-height: 93px;
     --title-font: 10.5pt;
     --money-font: 13pt;
     --total-font: 16pt;
@@ -1036,7 +1036,7 @@ export const pdfService = {
     --box-title-padding: 5px 7px;
     --section-gap: 8px;
     --service-gap: 6px;
-    --logo-height: 68px;
+    --logo-height: 83px;
     --title-font: 10pt;
     --money-font: 12pt;
     --total-font: 14pt;
@@ -1052,7 +1052,7 @@ export const pdfService = {
     --box-title-padding: 4px 6px;
     --section-gap: 6px;
     --service-gap: 4px;
-    --logo-height: 58px;
+    --logo-height: 73px;
     --title-font: 9.5pt;
     --money-font: 11pt;
     --total-font: 12.5pt;
@@ -1068,7 +1068,7 @@ export const pdfService = {
     --box-title-padding: 3px 5px;
     --section-gap: 4px;
     --service-gap: 3px;
-    --logo-height: 50px;
+    --logo-height: 65px;
     --title-font: 9pt;
     --money-font: 10pt;
     --total-font: 11.5pt;
@@ -1087,7 +1087,7 @@ export const pdfService = {
   .office-details { display: flex; flex-direction: column; gap: 1px; }
   .office-details small { font-size: ${isA4 ? "9pt" : "8pt"}; line-height: 1.15; color: #475569; }
   .brand-logo {
-    height: ${isA4 ? "var(--logo-height)" : "70px"};
+    height: ${isA4 ? "var(--logo-height)" : "85px"};
     width: auto;
     display: block;
     object-fit: contain;

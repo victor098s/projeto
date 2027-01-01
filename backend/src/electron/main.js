@@ -32,6 +32,10 @@ async function waitForBackend(timeoutMs = 15000) {
   throw new Error("O backend local não ficou disponível.");
 }
 
+function getApplicationDataRoot() {
+  return path.join(app.getPath("userData"), "OficinaJR");
+}
+
 async function startBackend() {
   if (backendServer?.listening) return waitForBackend();
   const dataDir = path.join(app.getPath("appData"), "Oficina JR");
@@ -44,7 +48,7 @@ async function startBackend() {
   database.runDatabaseScript(fs.readFileSync(schemaPath, "utf8"));
   await database.verifyConnection();
 
-  const storageRoot = path.resolve(here, "../../storage");
+  const storageRoot = getApplicationDataRoot();
   for (const dir of ["imagens/veiculos", "documentos", "backups"]) {
     fs.mkdirSync(path.join(storageRoot, dir), { recursive: true });
   }
@@ -127,7 +131,7 @@ app
   .then(async () => {
     Menu.setApplicationMenu(null);
     await startBackend();
-    const root = path.join(app.getPath("userData"), "OficinaJR");
+    const root = getApplicationDataRoot();
     for (const dir of ["imagens/veiculos", "documentos", "backups"])
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     session.defaultSession.setPermissionCheckHandler(

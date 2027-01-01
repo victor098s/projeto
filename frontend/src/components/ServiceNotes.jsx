@@ -56,6 +56,13 @@ const brMoney = (v) =>
     maximumFractionDigits: 2,
   });
 
+const normalizeFilterText = (value) =>
+  String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
 function parseMoneyInputToCents(val) {
   if (val === "" || val === null || val === undefined) return 0;
   if (typeof val === "number")
@@ -1550,21 +1557,26 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
     status: "Todos",
     incluir_arquivadas: false,
   });
+  const latestLoad = useRef(0);
 
   const pageSize = 10;
 
   async function loadNotes(customFilters = filters) {
+    const requestId = ++latestLoad.current;
     setLoading(true);
     try {
       const res = await apiInvoke("nota.list", customFilters);
-      setNotes(res?.items || []);
+      if (requestId === latestLoad.current) setNotes(res?.items || []);
     } catch (err) {
-      flash(
-        err.message || "Não foi possível carregar as notas de serviço.",
-        "error",
-      );
+      if (requestId === latestLoad.current) {
+        setNotes([]);
+        flash(
+          err.message || "Não foi possível carregar as notas de serviço.",
+          "error",
+        );
+      }
     } finally {
-      setLoading(false);
+      if (requestId === latestLoad.current) setLoading(false);
     }
   }
 
@@ -1574,8 +1586,20 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
 
   function updateFilter(key, value) {
     const next = { ...filters, [key]: value };
-    if (key === "status" && value === "Arquivada") {
-      next.incluir_arquivadas = true;
+    if (key === "status") {
+      next.incluir_arquivadas = value === "Arquivada";
+    }
+    if (key === "query" && next.id_cliente) {
+      const query = normalizeFilterText(value);
+      const matches = clients.filter((client) =>
+        normalizeFilterText(client.nome).includes(query),
+      );
+      if (
+        matches.length &&
+        !matches.some((client) => String(client.id) === next.id_cliente)
+      ) {
+        next.id_cliente = "";
+      }
     }
     setFilters(next);
     setPageIdx(1);
@@ -1597,6 +1621,15 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
     setPageIdx(1);
     loadNotes(clean);
   }
+
+  const clientSearch = normalizeFilterText(filters.query);
+  const matchingClients = clientSearch
+    ? clients.filter((client) =>
+        normalizeFilterText(client.nome).includes(clientSearch),
+      )
+    : [];
+  const clientsForFilter =
+    matchingClients.length > 0 ? matchingClients : clients;
 
   async function handleArchive(nota) {
     if (!confirm(`Arquivar a nota ${nota.numero_nota}? Ela continuará preservada no banco de dados.`)) return;
@@ -1678,10 +1711,13 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
   const stats = useMemo(() => {
     const emitidas = notes.filter((n) => n.status === "Emitida");
     const rascunhos = notes.filter((n) => n.status === "Rascunho");
-    const totalValor = emitidas.reduce(
-      (acc, n) => acc + Number(n.valor_total || 0),
-      0,
-    );
+    const currentMonth = todayStr().slice(0, 7);
+    const totalValor = emitidas
+      .filter((n) => String(n.data_servico || "").slice(0, 7) === currentMonth)
+      .reduce(
+        (acc, n) => acc + Number(n.valor_total || 0),
+        0,
+      );
     return {
       total: notes.length,
       emitidas: emitidas.length,
@@ -1736,9 +1772,9 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
           icon={Pencil}
         />
         <Stat
-          label="Valor emitido"
+          label="Valor emitido no mês"
           n={brMoney(stats.totalValor)}
-          sub="Soma das notas emitidas"
+          sub="Soma das notas emitidas neste mês"
           icon={Sparkles}
         />
       </div>
@@ -1759,7 +1795,7 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
             onChange={(e) => updateFilter("id_cliente", e.target.value)}
           >
             <option value="">Todos os clientes</option>
-            {clients.map((c) => (
+            {clientsForFilter.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nome}
               </option>

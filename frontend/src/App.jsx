@@ -157,12 +157,17 @@ function App() {
     }
   }
   const filteredClients = useMemo(
-    () =>
-      data.clients.filter((c) =>
-        `${c.nome} ${c.whatsapp} ${c.veiculo} ${c.placa}`
+    () => {
+      const search = query.toLowerCase();
+      return data.clients.filter((c) => {
+        const vehicles = (c.veiculos || [])
+          .map((vehicle) => `${vehicle.marca} ${vehicle.modelo} ${vehicle.placa}`)
+          .join(" ");
+        return `${c.nome} ${c.whatsapp} ${c.veiculo} ${c.placa} ${vehicles}`
           .toLowerCase()
-          .includes(query.toLowerCase()),
-      ),
+          .includes(search);
+      });
+    },
     [data.clients, query],
   );
   return (

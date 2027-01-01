@@ -69,12 +69,17 @@ const nextAppointment = (client) =>
         dateKey(a.data).localeCompare(dateKey(b.data)) ||
         String(a.horario || "").localeCompare(String(b.horario || "")),
     )[0] || null;
+const serviceTime = (value) => {
+  const timestamp = Date.parse(String(value || "").replace(" ", "T"));
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+};
 const serviceRecords = (client) => {
   const atendimentos = (client?.atendimentos || []).map((a) => ({
     key: `at-${a.id}`,
     kind: "Atendimento",
     origem: "Atendimento",
     data: dateKey(a.data),
+    momento: serviceTime(a.data),
     descricao: a.descricao || "Atendimento",
     observacoes: a.observacoes || "",
   }));
@@ -85,6 +90,7 @@ const serviceRecords = (client) => {
       kind: "Nota de serviço",
       origem: "Nota de serviço",
       data: dateKey(n.data_servico),
+      momento: serviceTime(n.data_emissao || n.created_at),
       descricao: n.descricao_servico || "Nota de serviço",
       observacoes: [n.numero_nota, n.status]
         .filter(Boolean)
@@ -93,7 +99,12 @@ const serviceRecords = (client) => {
     }));
   return [...atendimentos, ...notes]
     .filter((r) => r.data)
-    .sort((a, b) => b.data.localeCompare(a.data));
+    .sort(
+      (a, b) =>
+        b.data.localeCompare(a.data) ||
+        b.momento - a.momento ||
+        b.key.localeCompare(a.key),
+    );
 };
 const normalizePlate = (plate) =>
   String(plate || "")
@@ -139,6 +150,26 @@ function getInitials(name = "") {
   );
 }
 function Clients({ rows, query, setQuery, create, edit, open, remove }) {
+  const [vehicleFilter, setVehicleFilter] = useState("");
+  useEffect(() => {
+    setVehicleFilter("");
+  }, [query]);
+  const vehicles = rows.flatMap((client) =>
+    (client.veiculos || []).map((vehicle) => ({
+      ...vehicle,
+      cliente: client.nome,
+    })),
+  );
+  const vehicleSearch = vehicleFilter.trim().toLowerCase();
+  const visibleRows = rows.filter(
+    (client) =>
+      !vehicleSearch ||
+      (client.veiculos || []).some((vehicle) =>
+        `${vehicle.marca} ${vehicle.modelo} ${vehicle.placa}`
+          .toLowerCase()
+          .includes(vehicleSearch),
+      ),
+  );
   return (
     <>
       <Header
@@ -150,14 +181,14 @@ function Clients({ rows, query, setQuery, create, edit, open, remove }) {
       <div className="stats four">
         <Stat
           label="Total de clientes"
-          n={rows.length}
+          n={visibleRows.length}
           sub="Base ativa cadastrada"
           icon={Users}
         />
         <Stat
           label="Cadastros recentes"
           n={
-            rows.filter(
+            visibleRows.filter(
               (x) =>
                 x.data_cadastro >=
                 new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10),
@@ -168,13 +199,13 @@ function Clients({ rows, query, setQuery, create, edit, open, remove }) {
         />
         <Stat
           label="Veículos cadastrados"
-          n={rows.reduce((a, x) => a + x.veiculos.length, 0)}
+          n={visibleRows.reduce((a, x) => a + x.veiculos.length, 0)}
           sub="Veículos vinculados"
           icon={Car}
         />
         <Stat
           label="Agendamentos próximos"
-          n={rows.reduce(
+          n={visibleRows.reduce(
             (a, x) =>
               a +
               x.agendamentos.filter(
@@ -194,14 +225,27 @@ function Clients({ rows, query, setQuery, create, edit, open, remove }) {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Nome, WhatsApp ou placa (ex: ABC-1234)"
+            placeholder="Nome, WhatsApp, veículo ou placa (ex: ABC-1234)"
           />
         </label>
         <label>
           Veículo
-          <select>
-            <option>Todos os veículos</option>
-          </select>
+          <input
+            aria-label="Filtrar por veículo"
+            list="client-vehicle-options"
+            value={vehicleFilter}
+            onChange={(e) => setVehicleFilter(e.target.value)}
+            placeholder="Digite ou selecione"
+          />
+          <datalist id="client-vehicle-options">
+            {vehicles.map((vehicle) => (
+              <option
+                key={vehicle.id}
+                value={`${vehicle.marca} ${vehicle.modelo} ${vehicle.placa}`}
+                label={`Cliente: ${vehicle.cliente}`}
+              />
+            ))}
+          </datalist>
         </label>
         <label>
           Data de cadastro
@@ -210,11 +254,19 @@ function Clients({ rows, query, setQuery, create, edit, open, remove }) {
             <option>Últimos 30 dias</option>
           </select>
         </label>
-        <button className="secondary" onClick={() => setQuery("")}>
+        <button
+          className="secondary"
+          onClick={() => {
+            setQuery("");
+            setVehicleFilter("");
+          }}
+        >
           <Filter size={15} /> Limpar filtros
         </button>
       </section>
-      <div className="table-caption">Exibindo {rows.length} clientes</div>
+      <div className="table-caption">
+        Exibindo {visibleRows.length} clientes
+      </div>
       <div className="table-wrap">
         <table>
           <thead>
@@ -229,55 +281,66 @@ function Clients({ rows, query, setQuery, create, edit, open, remove }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((c, index) => (
-              <tr key={c.id}>
-                <td>
-                  <div className="client-cell">
-                    <span
-                      className="avatar"
-                      style={getClientAvatarStyle(c, index)}
-                    >
-                      {getInitials(c.nome)}
-                    </span>
-                    <div>
-                      <b>{c.nome}</b>
-                      <small>{c.email || "—"}</small>
+            {visibleRows.map((c, index) => {
+              const latestService = serviceRecords(c)[0] || null;
+              return (
+                <tr key={c.id}>
+                  <td>
+                    <div className="client-cell">
+                      <span
+                        className="avatar"
+                        style={getClientAvatarStyle(c, index)}
+                      >
+                        {getInitials(c.nome)}
+                      </span>
+                      <div>
+                        <b>{c.nome}</b>
+                        <small>{c.email || "—"}</small>
+                      </div>
                     </div>
-                  </div>
-                </td>
-                <td>{c.whatsapp || c.telefone || "—"}</td>
-                <td>{c.veiculo || "—"}</td>
-                <td>
-                  <span className="tag blue">{c.placa || "—"}</span>
-                </td>
-                <td title={[
-                  serviceRecords(c)[0]?.origem,
-                  serviceRecords(c)[0]?.observacoes,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}>
-                  {brDate(serviceRecords(c)[0]?.data)}
-                </td>
-                <td>{brDate(nextAppointment(c)?.data)}</td>
-                <td>
-                  <div className="actions">
-                    <button title="Visualizar" onClick={() => open(c)}>
-                      <Eye />
-                    </button>
-                    <button title="Editar" onClick={() => edit(c)}>
-                      <Pencil />
-                    </button>
-                    <button title="Excluir" onClick={() => remove(c)}>
-                      <Trash2 />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td>{c.whatsapp || c.telefone || "—"}</td>
+                  <td>{c.veiculo || "—"}</td>
+                  <td>
+                    <span className="tag blue">{c.placa || "—"}</span>
+                  </td>
+                  <td
+                    title={[
+                      latestService?.origem,
+                      latestService?.observacoes,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  >
+                    {brDate(latestService?.data)}
+                  </td>
+                  <td>{brDate(nextAppointment(c)?.data)}</td>
+                  <td>
+                    <div className="actions">
+                      <button title="Visualizar" onClick={() => open(c)}>
+                        <Eye />
+                      </button>
+                      <button title="Editar" onClick={() => edit(c)}>
+                        <Pencil />
+                      </button>
+                      <button title="Excluir" onClick={() => remove(c)}>
+                        <Trash2 />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
-        {!rows.length && (
-          <Empty text="Nenhum cliente cadastrado. Use Novo cliente para começar." />
+        {!visibleRows.length && (
+          <Empty
+            text={
+              query || vehicleFilter
+                ? "Nenhum cliente encontrado para os filtros informados."
+                : "Nenhum cliente cadastrado. Use Novo cliente para começar."
+            }
+          />
         )}
       </div>
     </>
@@ -297,6 +360,7 @@ function Dashboard({ data, goto, open }) {
     previous_total: 0,
     weeks: [],
   });
+  const [servicesError, setServicesError] = useState("");
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
@@ -305,11 +369,13 @@ function Dashboard({ data, goto, open }) {
     let active = true;
     apiInvoke("dashboard.services", { month: servicesMonth })
       .then((result) => {
-        if (active) setServices(result);
+        if (active) {
+          setServices(result);
+          setServicesError("");
+        }
       })
-      .catch(() => {
-        if (active)
-          setServices({ current_total: 0, previous_total: 0, weeks: [] });
+      .catch((error) => {
+        if (active) setServicesError(error.message);
       });
     return () => {
       active = false;
@@ -440,6 +506,11 @@ function Dashboard({ data, goto, open }) {
                 : "Novo"}{" "}
               em rela&#231;&#227;o ao m&#234;s anterior
             </small>
+            {servicesError && (
+              <small className="services-error" role="alert">
+                N&#227;o foi poss&#237;vel carregar os servi&#231;os: {servicesError}
+              </small>
+            )}
           </div>
           <div className="services-weekly">
             <h3>Quantidade por semana</h3>
