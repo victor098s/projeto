@@ -1635,34 +1635,49 @@ function SettingsPage({
   remoteApi,
   backupInProgress = false,
 }) {
-  const [officeContact, setOfficeContact] = useState({
+  const [officeProfile, setOfficeProfile] = useState({
+    nome_oficina: settings.nome_oficina || "Oficina JR",
+    cidade: settings.cidade || "São Paulo, SP",
+    horario: settings.horario || "Segunda a sexta · 08:00 – 17:00",
+    fuso_horario: settings.fuso_horario || "Horário de Brasília · UTC−3",
     endereco_oficina: settings.endereco_oficina || "",
     whatsapp_oficina: settings.whatsapp_oficina || "",
     instagram_oficina: settings.instagram_oficina || "",
   });
-  const [savingContact, setSavingContact] = useState(false);
-  const savingContactRef = useRef(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const savingProfileRef = useRef(false);
   useEffect(() => {
-    setOfficeContact({
+    setOfficeProfile({
+      nome_oficina: settings.nome_oficina || "Oficina JR",
+      cidade: settings.cidade || "São Paulo, SP",
+      horario: settings.horario || "Segunda a sexta · 08:00 – 17:00",
+      fuso_horario: settings.fuso_horario || "Horário de Brasília · UTC−3",
       endereco_oficina: settings.endereco_oficina || "",
       whatsapp_oficina: settings.whatsapp_oficina || "",
       instagram_oficina: settings.instagram_oficina || "",
     });
   }, [
+    settings.nome_oficina,
+    settings.cidade,
+    settings.horario,
+    settings.fuso_horario,
     settings.endereco_oficina,
     settings.whatsapp_oficina,
     settings.instagram_oficina,
   ]);
-  async function saveOfficeContact() {
-    if (savingContactRef.current) return;
-    savingContactRef.current = true;
-    setSavingContact(true);
+  async function saveOfficeProfile() {
+    if (savingProfileRef.current) return;
+    savingProfileRef.current = true;
+    setSavingProfile(true);
     try {
-      await save(officeContact);
+      await save(officeProfile);
     } finally {
-      savingContactRef.current = false;
-      setSavingContact(false);
+      savingProfileRef.current = false;
+      setSavingProfile(false);
     }
+  }
+  function setProfileField(key, value) {
+    setOfficeProfile((current) => ({ ...current, [key]: value }));
   }
 
   return (
@@ -1677,26 +1692,49 @@ function SettingsPage({
         <section className="panel">
           <h2>Perfil da oficina</h2>
           <small>Dados exibidos no ambiente de gestão</small>
-          <Info
-            label="Nome comercial"
-            value={settings.nome_oficina || "Oficina JR"}
-          />
-          <Info label="Cidade" value={settings.cidade || "São Paulo, SP"} />
-          <Info
-            label="Horário de atendimento"
-            value={settings.horario || "Segunda a sexta · 08:00 – 17:00"}
-          />
-          <Info label="Fuso horário" value="Horário de Brasília · UTC−3" />
           <div className="settings-contact-fields">
+            <label>
+              Nome comercial
+              <input
+                value={officeProfile.nome_oficina}
+                onChange={(e) =>
+                  setProfileField("nome_oficina", e.target.value)
+                }
+                placeholder="Nome da oficina"
+              />
+            </label>
+            <label>
+              Cidade
+              <input
+                value={officeProfile.cidade}
+                onChange={(e) => setProfileField("cidade", e.target.value)}
+                placeholder="Cidade e estado"
+              />
+            </label>
+            <label>
+              Horário de atendimento
+              <input
+                value={officeProfile.horario}
+                onChange={(e) => setProfileField("horario", e.target.value)}
+                placeholder="Dias e horários"
+              />
+            </label>
+            <label>
+              Fuso horário
+              <input
+                value={officeProfile.fuso_horario}
+                onChange={(e) =>
+                  setProfileField("fuso_horario", e.target.value)
+                }
+                placeholder="Ex.: Horário de Brasília · UTC−3"
+              />
+            </label>
             <label>
               Endereço
               <input
-                value={officeContact.endereco_oficina}
+                value={officeProfile.endereco_oficina}
                 onChange={(e) =>
-                  setOfficeContact({
-                    ...officeContact,
-                    endereco_oficina: e.target.value,
-                  })
+                  setProfileField("endereco_oficina", e.target.value)
                 }
                 placeholder="Endereço da oficina"
               />
@@ -1705,12 +1743,9 @@ function SettingsPage({
               WhatsApp da oficina
               <input
                 type="tel"
-                value={officeContact.whatsapp_oficina}
+                value={officeProfile.whatsapp_oficina}
                 onChange={(e) =>
-                  setOfficeContact({
-                    ...officeContact,
-                    whatsapp_oficina: e.target.value,
-                  })
+                  setProfileField("whatsapp_oficina", e.target.value)
                 }
                 placeholder="Número de celular"
               />
@@ -1718,29 +1753,26 @@ function SettingsPage({
             <label>
               Instagram
               <input
-                value={officeContact.instagram_oficina}
+                value={officeProfile.instagram_oficina}
                 onChange={(e) =>
-                  setOfficeContact({
-                    ...officeContact,
-                    instagram_oficina: e.target.value,
-                  })
+                  setProfileField("instagram_oficina", e.target.value)
                 }
                 placeholder="@perfil ou link"
               />
             </label>
             <button
-              className="primary"
-              onClick={saveOfficeContact}
-              disabled={savingContact}
-              aria-busy={savingContact}
+              className="primary settings-save-button"
+              onClick={saveOfficeProfile}
+              disabled={savingProfile}
+              aria-busy={savingProfile}
             >
-              {savingContact ? (
+              {savingProfile ? (
                 <>
                   <span className="btn-spinner" aria-hidden="true" />
                   Salvando...
                 </>
               ) : (
-                "Salvar dados de contato"
+                "Salvar dados da oficina"
               )}
             </button>
           </div>

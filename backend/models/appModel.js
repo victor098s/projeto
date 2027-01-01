@@ -346,9 +346,12 @@ export async function execute(action, payload = {}) {
         const statement = db.prepare(
           "INSERT INTO configuracoes(chave,valor) VALUES(?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
         );
-        for (const [key, value] of Object.entries(payload)) statement.run(key, String(value));
+        for (const [key, value] of Object.entries(payload)) {
+          if (!String(key).trim()) continue;
+          statement.run(String(key).trim(), String(value ?? "").trim());
+        }
       })();
-      return payload;
+      return initialize();
     default: throw Error("Operação não reconhecida.");
   }
 }

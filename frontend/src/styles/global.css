@@ -1255,6 +1255,7 @@ tr:hover td {
 }
 .settings-contact-fields {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 16px;
 }
@@ -1281,6 +1282,14 @@ tr:hover td {
 }
 .settings-contact-fields button {
   justify-self: start;
+}
+.settings-contact-fields .settings-save-button {
+  grid-column: 2;
+  justify-self: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 2px;
 }
 .appearance {
   margin-bottom: 16px;
