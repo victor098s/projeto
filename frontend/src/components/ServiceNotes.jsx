@@ -16,6 +16,7 @@ import {
   Check,
   AlertTriangle,
   Archive,
+  RotateCcw,
   X,
   Filter,
   RefreshCw,
@@ -1554,8 +1555,7 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
     placa: "",
     data_inicio: "",
     data_fim: "",
-    status: "Todos",
-    incluir_arquivadas: false,
+    somente_arquivadas: false,
   });
   const latestLoad = useRef(0);
 
@@ -1586,9 +1586,6 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
 
   function updateFilter(key, value) {
     const next = { ...filters, [key]: value };
-    if (key === "status") {
-      next.incluir_arquivadas = value === "Arquivada";
-    }
     if (key === "query" && next.id_cliente) {
       const query = normalizeFilterText(value);
       const matches = clients.filter((client) =>
@@ -1614,8 +1611,7 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
       placa: "",
       data_inicio: "",
       data_fim: "",
-      status: "Todos",
-      incluir_arquivadas: false,
+      somente_arquivadas: false,
     };
     setFilters(clean);
     setPageIdx(1);
@@ -1644,6 +1640,23 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
     } catch (err) {
       flash(
         err.message || "Não foi possível arquivar a nota.",
+        "error",
+      );
+    }
+  }
+  async function handleUnarchive(nota) {
+    if (!confirm(`Desarquivar a nota ${nota.numero_nota}?`)) return;
+    try {
+      await apiInvoke("nota.status", {
+        id_nota: nota.id_nota,
+        status: "Emitida",
+      });
+      flash(`Nota ${nota.numero_nota} desarquivada.`);
+      loadNotes(filters);
+      onDataChanged?.();
+    } catch (err) {
+      flash(
+        err.message || "Não foi possível desarquivar a nota.",
         "error",
       );
     }
@@ -1837,16 +1850,15 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
           />
         </label>
         <label>
-          Status
+          Arquivamento
           <select
-            value={filters.status}
-            onChange={(e) => updateFilter("status", e.target.value)}
+            value={filters.somente_arquivadas ? "Arquivadas" : "Ativas"}
+            onChange={(e) =>
+              updateFilter("somente_arquivadas", e.target.value === "Arquivadas")
+            }
           >
-            <option value="Todos">Ativas (sem arquivadas)</option>
-            <option value="Emitida">Emitida</option>
-            <option value="Rascunho">Rascunho</option>
-            <option value="Cancelada">Cancelada</option>
-            <option value="Arquivada">Arquivada</option>
+            <option value="Ativas">Notas ativas</option>
+            <option value="Arquivadas">Notas arquivadas</option>
           </select>
         </label>
         <button type="button" className="secondary" onClick={clearFilters}>
@@ -1992,6 +2004,15 @@ function ServiceNotesPage({ clients, settings, flash, onDataChanged }) {
                         onClick={() => handleArchive(n)}
                       >
                         <Archive />
+                      </button>
+                    )}
+                    {n.status === "Arquivada" && (
+                      <button
+                        type="button"
+                        title="Desarquivar nota"
+                        onClick={() => handleUnarchive(n)}
+                      >
+                        <RotateCcw />
                       </button>
                     )}
                     <button

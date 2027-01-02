@@ -101,10 +101,9 @@ export const notaServicoModel = {
       conditions.push(`n.data_servico <= $${values.length}::date`);
     }
 
-    if (filters.status && filters.status !== "Todos") {
-      values.push(filters.status);
-      conditions.push(`n.status = $${values.length}`);
-    } else if (!filters.incluir_arquivadas) {
+    if (filters.somente_arquivadas) {
+      conditions.push(`n.status = 'Arquivada'`);
+    } else {
       conditions.push(`n.status <> 'Arquivada'`);
     }
 
