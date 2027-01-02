@@ -205,7 +205,13 @@ export async function saveClient(data) {
       ).run(...values, data.data_cadastro || null).lastInsertRowid;
     }
 
-    for (const vehicle of data.veiculos || []) {
+    const vehicles = Array.isArray(data.veiculos) ? data.veiculos : null;
+    const retainedIds = new Set(
+      (vehicles || [])
+        .filter((vehicle) => vehicle.id)
+        .map((vehicle) => Number(vehicle.id)),
+    );
+    for (const vehicle of vehicles || []) {
       if (!vehicle.marca && !vehicle.modelo) continue;
       const toYear = (value) => {
         const number = Number(value);
@@ -227,10 +233,26 @@ export async function saveClient(data) {
            WHERE id=? AND cliente_id=?`,
         ).run(...vehicleValues, vehicle.id, id);
       } else {
-        db.prepare(
+        const inserted = db.prepare(
           `INSERT INTO veiculos(cliente_id,marca,modelo,ano_fabricacao,ano_modelo,placa,cor,quilometragem,combustivel,principal)
            VALUES(?,?,?,?,?,?,?,?,?,?)`,
         ).run(id, ...vehicleValues, vehicle.principal ? 1 : 0);
+        retainedIds.add(Number(inserted.lastInsertRowid));
+      }
+    }
+    if (vehicles) {
+      const existingVehicles = db
+        .prepare("SELECT id FROM veiculos WHERE cliente_id=?")
+        .all(id);
+      for (const vehicle of existingVehicles) {
+        if (retainedIds.has(Number(vehicle.id))) continue;
+        db.prepare("UPDATE notas_servico SET id_veiculo=NULL WHERE id_veiculo=?").run(
+          vehicle.id,
+        );
+        db.prepare("DELETE FROM veiculos WHERE id=? AND cliente_id=?").run(
+          vehicle.id,
+          id,
+        );
       }
     }
     return Number(id);

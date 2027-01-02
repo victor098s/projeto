@@ -49,8 +49,9 @@ npm run dist
 
 O instalador NSIS será criado em `release/`.
 
-## Gerar APK Android
+## Aplicativo mobile
 
-O projeto mobile não está presente nesta cópia do repositório. Quando integrado,
-configure a variável de ambiente do app mobile para `http://<ip-da-maquina>:3333`
-e gere o APK pelo processo Android existente sem adicionar SQLite ao aplicativo.
+O aplicativo Expo está no repositório `Oficina_mobile`. Ele usa a API iniciada
+pelo Electron na porta `3333`, acessando o mesmo SQLite local. Consulte o README
+do projeto mobile para configurar o IPv4 e liberar o Firewall do Windows na rede
+privada. Não configure um banco de dados ou backend separado para o aplicativo.
